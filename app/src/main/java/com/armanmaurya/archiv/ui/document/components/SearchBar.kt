@@ -14,7 +14,6 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,7 +40,6 @@ fun ArchivSearchBar(
     onExpandedChange: (Boolean) -> Unit,
     onViewChange: () -> Unit,
     isGridView: Boolean?,
-    onOpenSettings: () -> Unit,
     sortOption: DocumentSort,
     onSortChange: (DocumentSort) -> Unit,
 ) {
@@ -61,12 +59,13 @@ fun ArchivSearchBar(
         label = "cornerRadius"
     )
     val topPadding = 8.dp
+    val closedExtraTopPadding = 8.dp
 
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     // animate the status bar inset so the pill can smoothly move into it
     val animatedStatusBarHeight by animateDpAsState(
-        targetValue = if (isExpanded) 0.dp else statusBarHeight,
+        targetValue = if (isExpanded) 0.dp else statusBarHeight + closedExtraTopPadding,
         animationSpec = tween(300),
         label = "animatedStatusBarHeight"
     )
@@ -189,9 +188,6 @@ fun ArchivSearchBar(
                             else Icons.Outlined.GridView,
                             contentDescription = null
                         )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                     }
                 }
             }

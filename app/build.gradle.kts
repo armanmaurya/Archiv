@@ -1,13 +1,19 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    id("com.google.devtools.ksp")
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.room)
 }
 
 android {
     namespace = "com.armanmaurya.archiv"
     compileSdk {
-        version = release(36) {
+        version = release(37) {
             minorApiLevel = 1
         }
     }
@@ -63,6 +69,10 @@ android {
 
 }
 
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -70,7 +80,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.ktx)
-    implementation(libs.androidx.material3)
     implementation(libs.material)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.documentfile)
@@ -84,10 +93,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.reorderable)
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
     ksp(libs.room.compiler)
     implementation(libs.litert)
     implementation(libs.litert.support)
@@ -103,3 +112,125 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LiteRT Model Automation (DocCornerNet)
+// Automatically downloads the .tflite model if missing and verifies SHA-256.
+// Keeps model binaries out of git commit history while ensuring reproducible
+// builds for F-Droid, CI, and new development setups.
+// ─────────────────────────────────────────────────────────────────────────────
+
+val modelFile = file("src/main/ml/doccornernet_model_fp16.tflite")
+val defaultModelUrl = (findProperty("doccornernet.model.url") as? String)
+    ?: "https://github.com/armanmaurya/DocumentCorNet/releases/download/v1.0.0/doccornernet_model_fp16.tflite"
+val defaultModelSha256 = (findProperty("doccornernet.model.sha256") as? String)
+    ?: "80cafb848eb6d7fc2222fe28a1ad86a5ddc7e88d3e9bc07cfc8aec1115e2a576"
+
+fun calculateSha256(targetFile: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    targetFile.inputStream().use { input ->
+        val buffer = ByteArray(8192)
+        var bytesRead: Int
+        while (input.read(buffer).also { bytesRead = it } != -1) {
+            digest.update(buffer, 0, bytesRead)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+fun downloadModelFile(urlString: String, destination: File) {
+    var currentUrl = urlString
+    var redirects = 0
+    val maxRedirects = 10
+    var connection: HttpURLConnection
+
+    while (true) {
+        val url = URL(currentUrl)
+        connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "Archiv-Gradle-Build")
+        }
+
+        val responseCode = connection.responseCode
+        if (responseCode in 300..399) {
+            val location = connection.getHeaderField("Location")
+                ?: throw GradleException("Redirected with code $responseCode but no Location header found.")
+            currentUrl = if (location.startsWith("http")) location else URL(url, location).toString()
+            connection.disconnect()
+            redirects++
+            if (redirects > maxRedirects) {
+                throw GradleException("Too many redirects downloading model ($redirects).")
+            }
+            continue
+        } else if (responseCode == 200) {
+            break
+        } else {
+            throw GradleException("Failed to download model from $currentUrl: HTTP $responseCode ${connection.responseMessage}")
+        }
+    }
+
+    val tempFile = File(destination.parentFile, destination.name + ".tmp")
+    destination.parentFile.mkdirs()
+    try {
+        connection.inputStream.use { input ->
+            tempFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        if (!tempFile.renameTo(destination)) {
+            tempFile.copyTo(destination, overwrite = true)
+            tempFile.delete()
+        }
+    } finally {
+        connection.disconnect()
+        if (tempFile.exists()) {
+            tempFile.delete()
+        }
+    }
+}
+
+val ensureMlModel by tasks.registering {
+    description = "Ensures the LiteRT model exists and matches expected SHA-256 before building."
+    outputs.file(modelFile)
+
+    doLast {
+        val expectedHash = defaultModelSha256.lowercase()
+        var needDownload = !modelFile.exists()
+
+        if (modelFile.exists()) {
+            val currentHash = calculateSha256(modelFile).lowercase()
+            if (currentHash != expectedHash) {
+                logger.warn("Model checksum mismatch: found $currentHash, expected $expectedHash. Re-downloading...")
+                modelFile.delete()
+                needDownload = true
+            }
+        }
+
+        if (needDownload) {
+            logger.lifecycle("Downloading LiteRT model from: $defaultModelUrl")
+            downloadModelFile(defaultModelUrl, modelFile)
+
+            val downloadedHash = calculateSha256(modelFile).lowercase()
+            if (downloadedHash != expectedHash) {
+                modelFile.delete()
+                throw GradleException(
+                    "Model SHA-256 verification failed after download!\n" +
+                    "Expected: $expectedHash\n" +
+                    "Got:      $downloadedHash"
+                )
+            }
+            logger.lifecycle("LiteRT model downloaded and verified successfully (${modelFile.length()} bytes).")
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(ensureMlModel)
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("MlModels") }.configureEach {
+    dependsOn(ensureMlModel)
+}
+

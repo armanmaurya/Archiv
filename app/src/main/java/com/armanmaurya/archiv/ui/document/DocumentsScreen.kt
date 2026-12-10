@@ -30,8 +30,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -56,7 +57,6 @@ import com.armanmaurya.archiv.SharedIntent
 import com.armanmaurya.archiv.domain.model.Document
 import com.armanmaurya.archiv.ui.document.components.ArchivSearchBar
 import com.armanmaurya.archiv.ui.document.components.DocumentItem
-import com.armanmaurya.archiv.ui.document.components.Fab
 import com.armanmaurya.archiv.ui.document.components.RenameSheet
 import com.armanmaurya.archiv.ui.document.components.TagEditorDialog
 import com.armanmaurya.archiv.ui.document.components.TagStrip
@@ -64,6 +64,7 @@ import com.armanmaurya.archiv.ui.document.components.TagStrip
 @OptIn(
     ExperimentalFoundationApi::class,
     ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalSharedTransitionApi::class,
     ExperimentalLayoutApi::class
 )
@@ -121,14 +122,6 @@ fun DocumentsScreen(
         }
     }
 
-    val importPdfLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            viewModel.importDocuments(uris)
-        }
-    }
-
     LaunchedEffect(sharedIntent) {
         when (sharedIntent) {
             is SharedIntent.Pdfs -> {
@@ -162,14 +155,6 @@ fun DocumentsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            Fab(
-                onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                onOpenScanner = { onOpenScanner(emptyList()) },
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope
-            )
-        },
         topBar = {
             WindowInsets(0)
             ArchivSearchBar(
@@ -181,7 +166,6 @@ fun DocumentsScreen(
                 onViewChange = {
                     viewModel.setDocumentListGridView(!isGridView!!)
                 },
-                onOpenSettings = onOpenSettings,
                 sortOption = sortOption,
                 onSortChange = { viewModel.setSortOption(it) },
             )
@@ -198,11 +182,11 @@ fun DocumentsScreen(
             )
             when {
             viewModel.isLoading && documents.isEmpty() -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                LoadingIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
             }
 
             isGridView == null -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                LoadingIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
             }
 
             else -> {

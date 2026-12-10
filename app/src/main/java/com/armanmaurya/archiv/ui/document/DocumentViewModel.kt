@@ -141,6 +141,11 @@ class DocumentViewModel(
     fun onDocumentOpened(documentId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateLastOpened(documentId)
+            // Look up the document's display info to populate the history log
+            val doc = documents.value.find { it.id == documentId }
+            if (doc != null) {
+                repository.logAccess(documentId, doc.fileName, doc.fileSizeBytes)
+            }
         }
     }
 

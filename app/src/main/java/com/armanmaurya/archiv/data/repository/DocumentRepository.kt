@@ -39,6 +39,7 @@ class DocumentRepository(context: Context) {
     private val documentDao = database.documentDao()
     private val tagDao = database.tagDao()
     private val documentTagDao = database.documentTagDao()
+    private val documentHistoryDao = database.documentHistoryDao()
 
     suspend fun savePdfToAppStorage(pdfBytes: ByteArray): File {
         return savePdfToAppStorage(pdfBytes, buildDefaultPdfName())
@@ -217,6 +218,46 @@ class DocumentRepository(context: Context) {
         documentDao.updateLastOpened(documentId, System.currentTimeMillis())
     }
 
+    // ── Document History (Recents) ───────────────────────────────────────────
+
+    /** Record an internal Archiv document being opened. */
+    suspend fun logAccess(documentId: String, displayName: String, fileSizeBytes: Long) {
+        val historyEntry = com.armanmaurya.archiv.data.local.entities.DocumentHistoryEntity(
+            uri = documentId,
+            displayName = displayName,
+            fileSizeBytes = fileSizeBytes,
+            accessedAtMillis = System.currentTimeMillis(),
+            externalUri = null
+        )
+        documentHistoryDao.upsert(historyEntry)
+    }
+
+    /** Record an external (non-Archiv) document being opened. */
+    suspend fun logExternalAccess(externalUri: String, displayName: String, fileSizeBytes: Long) {
+        val historyEntry = com.armanmaurya.archiv.data.local.entities.DocumentHistoryEntity(
+            uri = externalUri,
+            displayName = displayName,
+            fileSizeBytes = fileSizeBytes,
+            accessedAtMillis = System.currentTimeMillis(),
+            externalUri = externalUri
+        )
+        documentHistoryDao.upsert(historyEntry)
+    }
+
+    /** Stream all history entries ordered by most-recently accessed. */
+    fun observeRecentHistory(): kotlinx.coroutines.flow.Flow<List<com.armanmaurya.archiv.data.local.entities.DocumentHistoryEntity>> =
+        documentHistoryDao.observeAll()
+
+    /** Remove a stale history entry (document was deleted or URI is no longer accessible). */
+    suspend fun removeFromHistory(uri: String) {
+        documentHistoryDao.delete(uri)
+    }
+
+    /** Clear all history entries. */
+    suspend fun clearHistory() {
+        documentHistoryDao.clearAll()
+    }
+
     fun listAppPdfFiles(): List<File> {
         val outputDir = requireAppDocumentsDir()
         return outputDir.listFiles()
@@ -279,7 +320,9 @@ class DocumentRepository(context: Context) {
             }
         } ?: throw IOException("Unable to read selected PDF.")
 
-        if (outputFile.length() == 0L) {
+        val fileSize = getFileSize(resolver, uri)
+
+        if (fileSize == 0L || outputFile.length() == 0L) {
             outputFile.delete()
             throw IOException("Imported PDF is empty.")
         }
@@ -288,20 +331,101 @@ class DocumentRepository(context: Context) {
         documentDao.upsert(documentEntity)
     }
 
+    suspend fun saveExternalToDownloadsIfNeeded(uri: Uri): Uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val resolver = appContext.contentResolver
+        val displayName = getDisplayName(resolver, uri) ?: uri.lastPathSegment ?: buildDefaultPdfName()
+        val desiredName = ensurePdfExtension(displayName)
+        val fileSize = getFileSize(resolver, uri)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.SIZE)
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
+            val selectionArgs = arrayOf(desiredName)
+            
+            try {
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    null
+                )?.use { cursor ->
+                    val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                    val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+                    while (cursor.moveToNext()) {
+                        val size = cursor.getLong(sizeIndex)
+                        if (size == fileSize || fileSize == 0L) {
+                            val id = cursor.getLong(idIndex)
+                            return@withContext android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Ignore and proceed to export
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val existingFile = File(downloadsDir, desiredName)
+            if (existingFile.exists() && (existingFile.length() == fileSize || fileSize == 0L)) {
+                return@withContext existingFile.toUri()
+            }
+        }
+
+        // Export it because it doesn't exist
+        try {
+            // We use temp file since exportToMediaStore expects a File
+            val tempFile = File(appContext.cacheDir, desiredName)
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (tempFile.exists() && tempFile.length() > 0) {
+                val newUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    exportToMediaStore(tempFile)
+                } else {
+                    exportToLegacyDownloads(tempFile)
+                }
+                tempFile.delete()
+                return@withContext newUri
+            }
+        } catch (e: Exception) {
+            // Fall back to original URI if export fails
+        }
+        return@withContext uri
+    }
+
     suspend fun isDocumentSaved(fileName: String, fileSize: Long): Boolean {
         return documentDao.getByFileNameAndSize(fileName, fileSize) != null
     }
 
     private fun getDisplayName(resolver: android.content.ContentResolver, uri: Uri): String? {
-        return resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
+        try {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0 && cursor.moveToFirst()) {
-                    cursor.getString(index)
-                } else {
-                    null
+                    return cursor.getString(index)
                 }
             }
+        } catch (e: Exception) {
+            // Ignore
+        }
+        return null
+    }
+
+    private fun getFileSize(resolver: android.content.ContentResolver, uri: Uri): Long {
+        try {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (index >= 0 && cursor.moveToFirst()) {
+                    return cursor.getLong(index)
+                }
+            }
+        } catch (e: Exception) {
+            // Ignore
+        }
+        return 0L
     }
 
     private fun requireAppDocumentsDir(): File {

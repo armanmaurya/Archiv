@@ -7,6 +7,7 @@ object Screen {
     const val CAMERA = "camera"
     const val EDITOR = "editor"
     const val DOCUMENTS = "documents"
+    const val RECENTS = "recents"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
     const val PDF_VIEWER = "pdf_viewer"

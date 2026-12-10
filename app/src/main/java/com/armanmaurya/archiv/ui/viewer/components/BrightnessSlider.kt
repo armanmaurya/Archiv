@@ -7,16 +7,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrightnessSlider(
     manualBrightness: Float,
@@ -25,6 +28,9 @@ fun BrightnessSlider(
     onToggleAuto: () -> Unit,
     onInteractionFinished: () -> Unit
 ) {
+    val sliderState = rememberSliderState(value = manualBrightness, trackRange = 0f..1f)
+    sliderState.value = manualBrightness
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -40,11 +46,10 @@ fun BrightnessSlider(
             )
         }
         Slider(
-            value = manualBrightness,
+            state = sliderState,
             onValueChange = onBrightnessChange,
             onValueChangeFinished = onInteractionFinished,
             enabled = true,
-            valueRange = 0f..1f,
             modifier = Modifier.weight(1f),
             colors = if (isAutoBrightness) {
                 SliderDefaults.colors(

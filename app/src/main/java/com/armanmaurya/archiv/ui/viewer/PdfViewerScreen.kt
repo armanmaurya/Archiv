@@ -53,15 +53,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.res.Configuration
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -158,7 +160,11 @@ fun rememberPdfZoomPanState(
 ) = remember { PdfZoomPanState(listState, horizontalState) }
 
 
-@OptIn(kotlinx.coroutines.FlowPreview::class)
+@OptIn(
+    kotlinx.coroutines.FlowPreview::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class
+)
 @Composable
 fun PdfViewerScreen(
     uri: Uri,
@@ -366,7 +372,7 @@ fun PdfViewerScreen(
                     .background(MaterialTheme.colorScheme.surface),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                LoadingIndicator(color = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -695,9 +701,8 @@ fun PdfViewerScreen(
                     actions = {
                         if (pdfViewModel.isExternalDocument && !pdfViewModel.isAlreadySaved) {
                             if (pdfViewModel.isSaving) {
-                                CircularProgressIndicator(
+                                LoadingIndicator(
                                     modifier = Modifier.size(24.dp).padding(4.dp),
-                                    strokeWidth = 2.dp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             } else {
@@ -813,7 +818,7 @@ fun PdfViewerScreen(
                             placeholder = { Text("Search...") },
                             trailingIcon = {
                                 if (pdfViewModel.isSearching) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    LoadingIndicator(modifier = Modifier.size(24.dp).padding(2.dp))
                                 }
                             },
                             singleLine = true,
@@ -939,7 +944,7 @@ fun PdfViewerScreen(
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowLeft, 
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft, 
                             contentDescription = "Previous page",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -970,9 +975,11 @@ fun PdfViewerScreen(
                                 .onGloballyPositioned { sliderSizePx = it.size.width },
                             contentAlignment = Alignment.Center
                         ) {
+                            val horizontalScrollSliderState = rememberSliderState(value = scrollProgress, trackRange = 0f..1f)
+                            horizontalScrollSliderState.value = scrollProgress
                             Slider(
-                                value = scrollProgress,
-                                onValueChange = { newValue ->
+                                state = horizontalScrollSliderState,
+                                onValueChange = { newValue: Float ->
                                     pdfViewModel.updateSliderInteraction(true)
                                     coroutineScope.launch {
                                         val info = zoomPanState.listState.layoutInfo
@@ -996,7 +1003,6 @@ fun PdfViewerScreen(
                                     }
                                 },
                                 onValueChangeFinished = { pdfViewModel.updateSliderInteraction(false) },
-                                valueRange = 0f..1f,
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -1028,7 +1034,7 @@ fun PdfViewerScreen(
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowRight, 
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, 
                             contentDescription = "Next page",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -1088,9 +1094,11 @@ fun PdfViewerScreen(
                         ) {
                             if (sliderSizePx > 0) {
                                 val sliderHeightDp = with(density) { sliderSizePx.toDp() }
+                                val verticalScrollSliderState = rememberSliderState(value = scrollProgress, trackRange = 0f..1f)
+                                verticalScrollSliderState.value = scrollProgress
                                 Slider(
-                                    value = scrollProgress,
-                                    onValueChange = { newValue ->
+                                    state = verticalScrollSliderState,
+                                    onValueChange = { newValue: Float ->
                                         pdfViewModel.updateSliderInteraction(true)
                                         coroutineScope.launch {
                                             val info = zoomPanState.listState.layoutInfo
@@ -1114,7 +1122,6 @@ fun PdfViewerScreen(
                                         }
                                     },
                                     onValueChangeFinished = { pdfViewModel.updateSliderInteraction(false) },
-                                    valueRange = 0f..1f,
                                     modifier = Modifier.requiredWidth(sliderHeightDp).rotate(90f),
                                     colors = SliderDefaults.colors(
                                         thumbColor = MaterialTheme.colorScheme.primary,
@@ -1163,16 +1170,20 @@ fun PdfViewerScreen(
 fun getFileName(context: Context, uri: Uri): String? {
     var result: String? = null
     if (uri.scheme == "content") {
-        val cursor = context.contentResolver.query(uri, null, null, null, null)
         try {
-            if (cursor != null && cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (index != -1) {
-                    result = cursor.getString(index)
+            val cursor = context.contentResolver.query(uri, null, null, null, null)
+            try {
+                if (cursor != null && cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (index != -1) {
+                        result = cursor.getString(index)
+                    }
                 }
+            } finally {
+                cursor?.close()
             }
-        } finally {
-            cursor?.close()
+        } catch (e: Exception) {
+            // Ignore security or SQL exceptions
         }
     }
     if (result == null) {

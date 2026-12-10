@@ -311,6 +311,18 @@ class PdfViewerViewModel(
                     // Signal loaded as soon as basic renderer is ready
                     isLoaded = true
 
+                    // Log to Recents history for external documents
+                    if (isExternal && fileName != null) {
+                        val finalUri = repository.saveExternalToDownloadsIfNeeded(uri)
+                        runCatching {
+                            repository.logExternalAccess(
+                                externalUri = finalUri.toString(),
+                                displayName = fileName,
+                                fileSizeBytes = fileSize
+                            )
+                        }
+                    }
+
                     // Extract page sizes in background, lock only per page to not block renderPage calls
                     viewModelScope.launch(Dispatchers.IO) {
                         for (i in 0 until pageCount) {

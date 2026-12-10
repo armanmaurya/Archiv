@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.fonts.Font
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,10 +14,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +30,10 @@ import androidx.compose.material.icons.filled.GetApp
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
@@ -43,9 +50,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +99,10 @@ fun DocumentItem(
                 onClick = onOpen,
                 onLongClick = onOpenWith
             ),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
     ) {
         if (compact) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -135,29 +147,51 @@ fun DocumentItem(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.Start
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onShare, enabled = actionEnabled) {
+                        FilledTonalIconButton(
+                            onClick = onShare,
+                            enabled = actionEnabled,
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
                             Icon(
                                 Icons.Filled.Share,
                                 contentDescription = "Share",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = onExport, enabled = actionEnabled) {
+                        FilledTonalIconButton(
+                            onClick = onExport,
+                            enabled = actionEnabled,
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
                             Icon(
                                 Icons.Filled.GetApp,
                                 contentDescription = "Export",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = onEditTags, enabled = actionEnabled) {
+                        FilledTonalIconButton(
+                            onClick = onEditTags,
+                            enabled = actionEnabled,
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
                             Icon(
                                 Icons.Filled.LocalOffer,
                                 contentDescription = "Tags",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -174,15 +208,15 @@ fun DocumentItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(110.dp),
+                    .height(180.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 PdfThumbnail(
                     document = document,
                     modifier = Modifier
-                        .width(100.dp)
-                        .height(110.dp)
+                        .fillMaxHeight()
+                        .aspectRatio(1f / 1.414f) // A4 aspect ratio (1 : √2)
                 )
 
                 Column(
@@ -208,31 +242,54 @@ fun DocumentItem(
                         selectedTags = selectedTags,
                         modifier = Modifier.padding(top = 6.dp)
                     )
+                    Spacer(modifier = Modifier.weight(1f))
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.Start
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onShare, enabled = actionEnabled) {
+                        FilledTonalIconButton(
+                            onClick = onShare,
+                            enabled = actionEnabled,
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
                             Icon(
                                 Icons.Filled.Share,
                                 contentDescription = "Share",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = onExport, enabled = actionEnabled) {
+                        FilledTonalIconButton(
+                            onClick = onExport,
+                            enabled = actionEnabled,
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
                             Icon(
                                 Icons.Filled.GetApp,
                                 contentDescription = "Export",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = onEditTags, enabled = actionEnabled) {
+                        FilledTonalIconButton(
+                            onClick = onEditTags,
+                            enabled = actionEnabled,
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
                             Icon(
                                 Icons.Filled.LocalOffer,
                                 contentDescription = "Tags",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -283,38 +340,20 @@ private fun TagChip(
     onClick: () -> Unit = {},
     isSelected: Boolean = false
 ) {
-    if (isSelected) {
-        Surface(
-            color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.clickable(onClick = onClick)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    } else {
-        Surface(
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .clickable(onClick = onClick)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    Surface(
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -327,20 +366,26 @@ private fun DocumentOverflowMenu(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(
+        FilledTonalIconButton(
             onClick = { menuExpanded = true },
-            enabled = enabled
+            enabled = enabled,
+            modifier = Modifier.size(34.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
         ) {
             Icon(
                 Icons.Filled.MoreVert,
                 contentDescription = stringResource(R.string.document_tags_more_actions),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false }
+            onDismissRequest = { menuExpanded = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             DropdownMenuItem(
                 text = { Text("Open with") },
@@ -373,10 +418,12 @@ private fun PdfThumbnail(
     modifier: Modifier = Modifier
 ) {
     var thumbnail by remember(document.id) { mutableStateOf<ImageBitmap?>(null) }
+    val context = LocalContext.current
 
-    LaunchedEffect(document.filePath) {
+    LaunchedEffect(document.id, document.filePath) {
         val bitmap = withContext(Dispatchers.IO) {
             renderPdfFirstPageThumbnail(
+                context = context,
                 filePath = document.filePath,
                 targetWidthPx = THUMBNAIL_WIDTH_PX,
                 targetHeightPx = THUMBNAIL_HEIGHT_PX
@@ -387,7 +434,7 @@ private fun PdfThumbnail(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp)),
+            .clip(RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
         val image = thumbnail
@@ -417,19 +464,27 @@ private fun PdfThumbnail(
 }
 
 private fun renderPdfFirstPageThumbnail(
+    context: android.content.Context,
     filePath: String,
     targetWidthPx: Int,
     targetHeightPx: Int
 ): Bitmap? {
     if (targetWidthPx <= 0 || targetHeightPx <= 0) return null
-    val file = File(filePath)
-    if (!file.exists() || !file.isFile) return null
 
     val fileDescriptor = try {
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        if (filePath.startsWith("content://") || filePath.startsWith("file://")) {
+            val uri = Uri.parse(filePath)
+            context.contentResolver.openFileDescriptor(uri, "r")
+        } else {
+            val file = File(filePath)
+            if (!file.exists() || !file.isFile) return null
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
     } catch (_: IOException) {
         return null
-    }
+    } catch (_: SecurityException) {
+        return null
+    } ?: return null
 
     return try {
         val renderer = PdfRenderer(fileDescriptor)
