@@ -130,6 +130,10 @@ class AppStorageManager(
         val rawPath = when {
             documentIdOrPath.startsWith("file://") -> documentIdOrPath.removePrefix("file://")
             documentIdOrPath.startsWith("/") -> documentIdOrPath
+            !documentIdOrPath.contains('/') && !documentIdOrPath.contains('\\') && !documentIdOrPath.contains(':') -> {
+                val legacyDir = appContext.getExternalFilesDir("documents") ?: return null
+                return File(legacyDir, documentIdOrPath).takeIf { it.exists() && it.isFile }
+            }
             else -> return null
         }
         val file = File(rawPath)
@@ -155,8 +159,13 @@ class AppStorageManager(
             val path = uri.path ?: return false
             return File(path).exists()
         }
+        val existsViaDocFile = runCatching {
+            DocumentFile.fromSingleUri(appContext, uri)?.exists() == true
+        }.getOrDefault(false)
+        if (existsViaDocFile) return true
+
         return runCatching {
-            appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+            appContext.contentResolver.openInputStream(uri)?.use { true } ?: false
         }.getOrDefault(false)
     }
 

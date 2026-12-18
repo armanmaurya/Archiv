@@ -28,6 +28,7 @@ class SettingsViewModelTest {
         val languageFlow = MutableStateFlow("System")
         val conflictFlow = MutableStateFlow("RENAME")
         val storageFolderFlow = MutableStateFlow<String?>(null)
+        val disableUpdateFlow = MutableStateFlow(false)
 
         val repository = mockk<SettingsRepository>(relaxed = true) {
             every { appTheme } returns themeFlow
@@ -36,6 +37,7 @@ class SettingsViewModelTest {
             every { appLanguage } returns languageFlow
             every { importConflictStrategy } returns conflictFlow
             every { storageFolderUri } returns storageFolderFlow
+            every { disableUpdateCheck } returns disableUpdateFlow
         }
 
         val viewModel = SettingsViewModel(repository)

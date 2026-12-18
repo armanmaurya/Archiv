@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.svg.SvgDecoder
+import com.armanmaurya.archiv.core.crash.GlobalExceptionHandler
 import com.armanmaurya.archiv.core.di.appModules
 import com.armanmaurya.archiv.core.thumbnail.DocumentThumbnailFetcher
 import com.armanmaurya.archiv.core.thumbnail.DocumentThumbnailKeyer
@@ -17,6 +18,10 @@ class ArchivApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler(
+            GlobalExceptionHandler(this, defaultHandler)
+        )
         startKoin {
             androidContext(this@ArchivApplication)
             modules(appModules)

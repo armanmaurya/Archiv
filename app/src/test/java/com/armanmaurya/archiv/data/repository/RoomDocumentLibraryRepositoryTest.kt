@@ -241,10 +241,20 @@ class RoomDocumentLibraryRepositoryTest {
             lastOpenedAtMillis = null,
             mimeType = "text/plain"
         )
+        val existingLegacy = DocumentEntity(
+            id = "legacy_scan.pdf",
+            fileName = "legacy_scan.pdf",
+            filePath = "/data/legacy/legacy_scan.pdf",
+            fileSizeBytes = 512L,
+            modifiedAtMillis = 400L,
+            lastOpenedAtMillis = null,
+            mimeType = "application/pdf"
+        )
         val documentDao = mockk<DocumentDao>(relaxed = true) {
             coEvery { getAll() } returns listOf(
                 com.armanmaurya.archiv.data.local.relations.DocumentWithTags(existingModified, emptyList()),
-                com.armanmaurya.archiv.data.local.relations.DocumentWithTags(existingDeleted, emptyList())
+                com.armanmaurya.archiv.data.local.relations.DocumentWithTags(existingDeleted, emptyList()),
+                com.armanmaurya.archiv.data.local.relations.DocumentWithTags(existingLegacy, emptyList())
             )
         }
         val tagDao = mockk<TagDao>(relaxed = true)
@@ -283,6 +293,7 @@ class RoomDocumentLibraryRepositoryTest {
             )
         }
         coVerify { documentDao.deleteById("content://saf/docs/gone.txt") }
+        coVerify(exactly = 0) { documentDao.deleteById("legacy_scan.pdf") }
         coVerify { tagDao.deleteOrphanedTags() }
     }
 }

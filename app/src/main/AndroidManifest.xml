@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -76,6 +77,12 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".feature.crash.CrashActivity"
+            android:process=":crash"
+            android:theme="@style/Theme.PDFScanner"
+            android:label="Crash Log" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

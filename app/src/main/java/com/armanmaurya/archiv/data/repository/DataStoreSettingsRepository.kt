@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.armanmaurya.archiv.domain.repository.SettingsRepository as SettingsRepositoryContract
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,8 @@ class DataStoreSettingsRepository(
     override val documentSort: Flow<String> = dataStore.getOrDefault(DOCUMENT_SORT, "NAME_ASC")
     override val importConflictStrategy: Flow<String> = dataStore.getOrDefault(IMPORT_CONFLICT_STRATEGY, "RENAME")
     override val storageFolderUri: Flow<String?> = dataStore.data.map { prefs -> prefs[STORAGE_FOLDER_URI] }
+    override val disableUpdateCheck: Flow<Boolean> = dataStore.getOrDefault(DISABLE_UPDATE_CHECK, false)
+    override val lastUpdateCheckTime: Flow<Long> = dataStore.getOrDefault(LAST_UPDATE_CHECK_TIME, 0L)
 
     override suspend fun setAppTheme(theme: String) = dataStore.setOrUpdate(APP_THEME, theme)
     override suspend fun setPureBlack(enable: Boolean) = dataStore.setOrUpdate(PURE_BLACK, enable)
@@ -42,6 +45,12 @@ class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun setDisableUpdateCheck(disable: Boolean) =
+        dataStore.setOrUpdate(DISABLE_UPDATE_CHECK, disable)
+
+    override suspend fun setLastUpdateCheckTime(timeMillis: Long) =
+        dataStore.setOrUpdate(LAST_UPDATE_CHECK_TIME, timeMillis)
+
     private companion object {
         val APP_THEME = stringPreferencesKey("app_theme")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
@@ -51,6 +60,8 @@ class DataStoreSettingsRepository(
         val DOCUMENT_SORT = stringPreferencesKey("document_sort")
         val IMPORT_CONFLICT_STRATEGY = stringPreferencesKey("import_conflict_strategy")
         val STORAGE_FOLDER_URI = stringPreferencesKey("storage_folder_uri")
+        val DISABLE_UPDATE_CHECK = booleanPreferencesKey("disable_update_check")
+        val LAST_UPDATE_CHECK_TIME = longPreferencesKey("last_update_check_time")
     }
 }
 

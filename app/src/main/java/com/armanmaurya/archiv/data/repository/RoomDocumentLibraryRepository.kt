@@ -223,10 +223,12 @@ class RoomDocumentLibraryRepository(
             }
         }
 
-        // 2. Automatically clean up entries deleted externally
+        // 2. Automatically clean up entries deleted externally (only SAF/content URIs; preserve legacy rows)
         var removedAny = false
         for (existing in existingDocs) {
             if (existing.id in safById) continue
+            val isLegacyEntry = !existing.id.startsWith("content://")
+            if (isLegacyEntry) continue
             val uri = resolveDocumentUri(existing.id)
             val stillExists = uri != null && storageManager.isUriAccessible(uri)
             if (!stillExists) {

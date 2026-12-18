@@ -16,7 +16,8 @@ data class SettingsUiState(
     val dynamicTheme: Boolean = true,
     val appLanguage: String = "System",
     val importConflictStrategy: String = "RENAME",
-    val storageFolderUri: String? = null
+    val storageFolderUri: String? = null,
+    val disableUpdateCheck: Boolean = false
 )
 
 class SettingsViewModel(
@@ -33,16 +34,20 @@ class SettingsViewModel(
         combine(
             settingsRepository.appLanguage,
             settingsRepository.importConflictStrategy,
-            settingsRepository.storageFolderUri
-        ) { lang, conflict, folderUri -> Triple(lang, conflict, folderUri) }
-    ) { (theme, pure, dynamic), (lang, conflict, folderUri) ->
+            settingsRepository.storageFolderUri,
+            settingsRepository.disableUpdateCheck
+        ) { lang, conflict, folderUri, disableUpdate ->
+            arrayOf<Any?>(lang, conflict, folderUri, disableUpdate)
+        }
+    ) { (theme, pure, dynamic), extra ->
         SettingsUiState(
             appTheme = theme,
             pureBlack = pure,
             dynamicTheme = dynamic,
-            appLanguage = lang,
-            importConflictStrategy = conflict,
-            storageFolderUri = folderUri
+            appLanguage = extra[0] as String,
+            importConflictStrategy = extra[1] as String,
+            storageFolderUri = extra[2] as String?,
+            disableUpdateCheck = extra[3] as Boolean
         )
     }.stateIn(
         scope = viewModelScope,
@@ -89,6 +94,12 @@ class SettingsViewModel(
     fun setStorageFolderUri(uri: String?) {
         viewModelScope.launch {
             settingsRepository.setStorageFolderUri(uri)
+        }
+    }
+
+    fun setDisableUpdateCheck(disable: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDisableUpdateCheck(disable)
         }
     }
 }

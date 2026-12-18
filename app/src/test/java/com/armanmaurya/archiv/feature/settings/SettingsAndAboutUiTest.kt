@@ -41,6 +41,7 @@ class SettingsAndAboutUiTest {
             every { appLanguage } returns MutableStateFlow("System")
             every { importConflictStrategy } returns MutableStateFlow("RENAME")
             every { storageFolderUri } returns MutableStateFlow(null)
+            every { disableUpdateCheck } returns MutableStateFlow(false)
         }
         val backupRepo = mockk<BackupRepository>(relaxed = true)
         val settingsVm = SettingsViewModel(settingsRepo)

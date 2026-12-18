@@ -13,6 +13,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +41,8 @@ import com.armanmaurya.archiv.feature.scanner.ScannerViewModel
 import com.armanmaurya.archiv.feature.scanner.EditorScreen
 import com.armanmaurya.archiv.feature.documents.DocumentsScreen
 import com.armanmaurya.archiv.feature.documents.DocumentViewModel
+import com.armanmaurya.archiv.feature.update.UpdateBottomSheet
+import com.armanmaurya.archiv.feature.update.UpdateViewModel
 import com.armanmaurya.archiv.feature.documents.components.BottomBarWithFab
 import com.armanmaurya.archiv.feature.documents.components.NavDestination
 import com.armanmaurya.archiv.feature.recents.RecentsScreen
@@ -102,7 +106,19 @@ fun ArchivNavHost(
 
     val documentViewModel: DocumentViewModel = koinViewModel()
     val recentsViewModel: RecentsViewModel = koinViewModel()
+    val updateViewModel: UpdateViewModel = koinViewModel()
     val storageManager: AppStorageManager = koinInject()
+    val updateContext = androidx.compose.ui.platform.LocalContext.current
+    val updateAvailable by updateViewModel.updateAvailable.collectAsState()
+    val currentVersionName = remember(updateContext) {
+        runCatching {
+            updateContext.packageManager.getPackageInfo(updateContext.packageName, 0).versionName
+        }.getOrNull() ?: "0.0.0"
+    }
+
+    LaunchedEffect(Unit) {
+        updateViewModel.checkForUpdates(currentVersion = currentVersionName)
+    }
 
     val importPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -298,6 +314,25 @@ fun ArchivNavHost(
                     backupViewModel = backupViewModel,
                     onAboutClick = {
                         navController.navigate(Screen.ABOUT)
+                    },
+                    onCheckForUpdates = {
+                        android.widget.Toast.makeText(
+                            updateContext,
+                            "Checking for updates…",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        updateViewModel.checkForUpdates(
+                            currentVersion = currentVersionName,
+                            force = true
+                        ) { hasUpdate ->
+                            if (!hasUpdate) {
+                                android.widget.Toast.makeText(
+                                    updateContext,
+                                    "You're on the latest version.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     }
                 )
             }
@@ -431,6 +466,20 @@ fun ArchivNavHost(
                     },
                 )
             }
+        }
+
+        updateAvailable?.let { release ->
+            UpdateBottomSheet(
+                release = release,
+                onDismiss = { updateViewModel.dismissUpdate() },
+                onConfirm = {
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        Uri.parse(release.html_url)
+                    )
+                    runCatching { updateContext.startActivity(intent) }
+                }
+            )
         }
     }
 }

@@ -11,6 +11,8 @@ interface SettingsRepository {
     val documentSort: Flow<String>
     val importConflictStrategy: Flow<String>
     val storageFolderUri: Flow<String?>
+    val disableUpdateCheck: Flow<Boolean>
+    val lastUpdateCheckTime: Flow<Long>
 
     suspend fun setAppTheme(theme: String)
     suspend fun setPureBlack(enable: Boolean)
@@ -20,4 +22,6 @@ interface SettingsRepository {
     suspend fun setDocumentSort(sort: String)
     suspend fun setImportConflictStrategy(strategy: String)
     suspend fun setStorageFolderUri(uri: String?)
+    suspend fun setDisableUpdateCheck(disable: Boolean)
+    suspend fun setLastUpdateCheckTime(timeMillis: Long)
 }

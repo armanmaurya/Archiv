@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.StarRate
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -77,7 +78,8 @@ import com.armanmaurya.archiv.feature.settings.components.ToggleItem
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     backupViewModel: BackupViewModel,
-    onAboutClick: () -> Unit
+    onAboutClick: () -> Unit,
+    onCheckForUpdates: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -216,7 +218,12 @@ fun SettingsScreen(
                     },
                     onSetConflictStrategy = viewModel::setImportConflictStrategy
                 )
-                AboutSection(onAboutClick)
+                AboutSection(
+                    uiState = uiState,
+                    onToggleAutoUpdate = { enabled -> viewModel.setDisableUpdateCheck(!enabled) },
+                    onCheckForUpdates = onCheckForUpdates,
+                    onAboutClick = onAboutClick
+                )
             }
         }
     }
@@ -302,10 +309,28 @@ private fun GeneralSection(
 }
 
 @Composable
-private fun AboutSection(onAboutClick: () -> Unit) {
+private fun AboutSection(
+    uiState: SettingsUiState,
+    onToggleAutoUpdate: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onAboutClick: () -> Unit
+) {
     val context = LocalContext.current
 
     Section(title = stringResource(R.string.settings_about_section)) {
+        ToggleItem(
+            title = "Automatic update check",
+            subtitle = "Check GitHub releases daily for new versions",
+            isEnabled = !uiState.disableUpdateCheck,
+            onToggle = onToggleAutoUpdate,
+            icon = Icons.Default.SystemUpdate
+        )
+        Item(
+            title = "Check for updates",
+            subtitle = "Look for a newer GitHub release now",
+            onClick = onCheckForUpdates,
+            icon = Icons.Default.SystemUpdate
+        )
         Item(
             title = stringResource(R.string.settings_rate_review),
             onClick = {

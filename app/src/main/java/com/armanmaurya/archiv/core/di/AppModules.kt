@@ -11,6 +11,7 @@ import com.armanmaurya.archiv.core.thumbnail.PdfThumbnailStrategy
 import com.armanmaurya.archiv.core.thumbnail.ThumbnailStrategy
 import com.armanmaurya.archiv.data.local.ArchivDatabase
 import com.armanmaurya.archiv.data.repository.DataStoreSettingsRepository
+import com.armanmaurya.archiv.data.repository.GithubUpdateRepository
 import com.armanmaurya.archiv.data.repository.RoomDocumentLibraryRepository
 import com.armanmaurya.archiv.data.repository.RoomHistoryRepository
 import com.armanmaurya.archiv.data.repository.RoomTagRepository
@@ -20,6 +21,8 @@ import com.armanmaurya.archiv.domain.repository.DocumentLibraryRepository
 import com.armanmaurya.archiv.domain.repository.HistoryRepository
 import com.armanmaurya.archiv.domain.repository.SettingsRepository
 import com.armanmaurya.archiv.domain.repository.TagRepository
+import com.armanmaurya.archiv.domain.repository.UpdateRepository
+import com.armanmaurya.archiv.feature.update.UpdateViewModel
 import com.armanmaurya.archiv.feature.scanner.pdf.ScannedPdfGenerator
 import com.armanmaurya.archiv.feature.viewer.archive.ArchiveInspectorEngine
 import com.armanmaurya.archiv.feature.viewer.archive.ArchiveViewerPlugin
@@ -90,6 +93,7 @@ val repositoryModule = module {
         )
     }
     singleOf(::DataStoreSettingsRepository) { bind<SettingsRepository>() }
+    singleOf(::GithubUpdateRepository) { bind<UpdateRepository>() }
 }
 
 val scannerModule = module {
@@ -114,6 +118,7 @@ val viewModelModule = module {
     viewModelOf(::DocumentViewModel)
     viewModelOf(::RecentsViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModel { UpdateViewModel(get(), get()) }
     viewModelOf(::BackupViewModel)
     viewModelOf(::ScannerViewModel)
     viewModelOf(::PdfViewerViewModel)
