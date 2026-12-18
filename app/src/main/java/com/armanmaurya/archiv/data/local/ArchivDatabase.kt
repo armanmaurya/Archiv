@@ -23,7 +23,7 @@ import com.armanmaurya.archiv.data.local.entities.TagEntity
         DocumentTagEntity::class,
         DocumentHistoryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class ArchivDatabase : RoomDatabase() {
@@ -87,7 +87,16 @@ abstract class ArchivDatabase : RoomDatabase() {
             }
         }
 
-        private val migrations: Array<Migration> = arrayOf(migration1To2, migration2To3)
+        // v3 → v4: store mimeType per document for multi-format support
+        private val migration3To4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `documents` ADD COLUMN `mimeType` TEXT NOT NULL DEFAULT 'application/pdf'"
+                )
+            }
+        }
+
+        private val migrations: Array<Migration> = arrayOf(migration1To2, migration2To3, migration3To4)
 
         fun getInstance(context: Context): ArchivDatabase {
             return instance ?: synchronized(this) {

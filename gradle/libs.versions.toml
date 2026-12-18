@@ -9,14 +9,25 @@ espressoCore = "3.6.1"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.9.3"
 kotlin = "2.2.10"
+kotlinxSerializationJson = "1.9.0"
+kotlinxCoroutinesTest = "1.10.1"
+koin = "4.1.1"
+coil = "3.3.0"
+commonmark = "0.33.0"
+commonsCompress = "1.28.0"
+zip4j = "2.12.0"
+xz = "1.13"
+robolectric = "4.18.1"
+mockk = "1.14.2"
+turbine = "1.2.1"
 composeBom = "2026.11.01"
 navigationCompose = "2.8.8"
 documentfile = "1.0.1"
 coroutinesAndroid = "1.10.1"
 cameraX = "1.4.1"
-litert = "1.0.1"
-litertSupport = "1.0.1"
-litertMetadata = "1.0.1"
+litert = "1.4.0"
+litertSupport = "1.4.0"
+litertMetadata = "1.4.0"
 pdfboxAndroid = "2.0.27.0"
 reorderable = "3.1.0"
 roomCompiler = "2.8.5"
@@ -66,9 +77,28 @@ room-compiler = { module = "androidx.room:room-compiler", version.ref = "roomCom
 tensorflow-lite-support = { group = "org.tensorflow", name = "tensorflow-lite-support", version.ref = "tensorflowLiteSupport" }
 tensorflow-lite-metadata = { group = "org.tensorflow", name = "tensorflow-lite-metadata", version.ref = "tensorflowLiteMetadata" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
+koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }
+koin-android = { module = "io.insert-koin:koin-android" }
+koin-androidx-compose = { module = "io.insert-koin:koin-androidx-compose" }
+koin-androidx-compose-navigation = { module = "io.insert-koin:koin-androidx-compose-navigation" }
+koin-test = { module = "io.insert-koin:koin-test" }
+koin-test-junit4 = { module = "io.insert-koin:koin-test-junit4" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
+commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
+commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutinesTest" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 androidx-room = { id = "androidx.room", version.ref = "roomRuntime" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

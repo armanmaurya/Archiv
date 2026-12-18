@@ -19,5 +19,6 @@ data class DocumentEntity(
     val filePath: String,
     val fileSizeBytes: Long,
     val modifiedAtMillis: Long,
-    val lastOpenedAtMillis: Long?
+    val lastOpenedAtMillis: Long?,
+    val mimeType: String = "application/pdf"
 )

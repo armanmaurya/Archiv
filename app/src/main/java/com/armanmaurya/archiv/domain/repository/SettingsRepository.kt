@@ -1,0 +1,23 @@
+package com.armanmaurya.archiv.domain.repository
+
+import kotlinx.coroutines.flow.Flow
+
+interface SettingsRepository {
+    val appTheme: Flow<String>
+    val pureBlack: Flow<Boolean>
+    val dynamicTheme: Flow<Boolean>
+    val appLanguage: Flow<String>
+    val documentListGridView: Flow<Boolean>
+    val documentSort: Flow<String>
+    val importConflictStrategy: Flow<String>
+    val storageFolderUri: Flow<String?>
+
+    suspend fun setAppTheme(theme: String)
+    suspend fun setPureBlack(enable: Boolean)
+    suspend fun setDynamicTheme(enable: Boolean)
+    suspend fun setAppLanguage(language: String)
+    suspend fun setDocumentListGridView(enabled: Boolean)
+    suspend fun setDocumentSort(sort: String)
+    suspend fun setImportConflictStrategy(strategy: String)
+    suspend fun setStorageFolderUri(uri: String?)
+}

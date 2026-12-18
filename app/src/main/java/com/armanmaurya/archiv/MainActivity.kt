@@ -3,30 +3,29 @@ package com.armanmaurya.archiv
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
-import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.armanmaurya.archiv.core.theme.PDFScannerTheme
+import com.armanmaurya.archiv.domain.repository.SettingsRepository
+import com.armanmaurya.archiv.navigation.ArchivNavHost
+import com.armanmaurya.archiv.feature.settings.SettingsViewModel
 import com.google.android.material.color.DynamicColors
-import com.armanmaurya.archiv.data.repository.SettingsRepository
-import com.armanmaurya.archiv.data.repository.dataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.armanmaurya.archiv.core.theme.PDFScannerTheme
-import com.armanmaurya.archiv.navigation.ArchivNavHost
-import com.armanmaurya.archiv.ui.settings.SettingsViewModel
+import org.koin.android.ext.android.inject
+import org.koin.androidx.compose.koinViewModel
 
 class MainActivity : AppCompatActivity() {
 
+    private val settingsRepository: SettingsRepository by inject()
     private var sharedIntent by mutableStateOf<SharedIntent>(SharedIntent.None)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val settingsRepository = SettingsRepository(dataStore)
         val isDynamic = runBlocking { settingsRepository.dynamicTheme.first() }
         if (isDynamic) {
             DynamicColors.applyToActivityIfAvailable(this)
@@ -37,9 +36,7 @@ class MainActivity : AppCompatActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val settingsViewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.factory(this)
-            )
+            val settingsViewModel: SettingsViewModel = koinViewModel()
             val settingsState by settingsViewModel.uiState.collectAsState()
 
             PDFScannerTheme(
@@ -63,7 +60,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
-        
+
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
@@ -72,21 +69,19 @@ class MainActivity : AppCompatActivity() {
             Intent.ACTION_SEND -> {
                 val type = intent.type ?: return
                 val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
-                
+
                 sharedIntent = when {
-                    type.startsWith("application/pdf") -> SharedIntent.Pdfs(listOf(uri))
                     type.startsWith("image/") -> SharedIntent.Images(listOf(uri))
-                    else -> SharedIntent.None
+                    else -> SharedIntent.Documents(listOf(uri))
                 }
             }
             Intent.ACTION_SEND_MULTIPLE -> {
                 val type = intent.type ?: return
                 val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: return
-                
+
                 sharedIntent = when {
-                    type.startsWith("application/pdf") -> SharedIntent.Pdfs(uris)
                     type.startsWith("image/") -> SharedIntent.Images(uris)
-                    else -> SharedIntent.None
+                    else -> SharedIntent.Documents(uris)
                 }
             }
         }

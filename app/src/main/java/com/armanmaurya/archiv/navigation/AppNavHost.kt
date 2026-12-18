@@ -21,9 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+import com.armanmaurya.archiv.core.storage.AppStorageManager
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,30 +34,30 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navigation
 import androidx.navigation.navArgument
 import com.armanmaurya.archiv.SharedIntent
-import com.armanmaurya.archiv.ui.scanner.ScannerScreen
-import com.armanmaurya.archiv.ui.scanner.ScannerViewModel
-import com.armanmaurya.archiv.ui.scanner.EditorScreen
-import com.armanmaurya.archiv.ui.document.DocumentsScreen
-import com.armanmaurya.archiv.ui.document.DocumentViewModel
-import com.armanmaurya.archiv.ui.document.components.BottomBarWithFab
-import com.armanmaurya.archiv.ui.document.components.NavDestination
-import com.armanmaurya.archiv.ui.recent.RecentsScreen
-import com.armanmaurya.archiv.ui.recent.RecentsViewModel
-import com.armanmaurya.archiv.ui.settings.AboutScreen
-import com.armanmaurya.archiv.ui.settings.BackupViewModel
-import com.armanmaurya.archiv.ui.settings.SettingsScreen
-import com.armanmaurya.archiv.ui.settings.SettingsViewModel
-import com.armanmaurya.archiv.ui.viewer.PdfViewerScreen
+import com.armanmaurya.archiv.feature.scanner.ScannerScreen
+import com.armanmaurya.archiv.feature.scanner.ScannerViewModel
+import com.armanmaurya.archiv.feature.scanner.EditorScreen
+import com.armanmaurya.archiv.feature.documents.DocumentsScreen
+import com.armanmaurya.archiv.feature.documents.DocumentViewModel
+import com.armanmaurya.archiv.feature.documents.components.BottomBarWithFab
+import com.armanmaurya.archiv.feature.documents.components.NavDestination
+import com.armanmaurya.archiv.feature.recents.RecentsScreen
+import com.armanmaurya.archiv.feature.recents.RecentsViewModel
+import com.armanmaurya.archiv.feature.viewer.core.ViewerHostScreen
+import com.armanmaurya.archiv.feature.settings.AboutScreen
+import com.armanmaurya.archiv.feature.settings.BackupViewModel
+import com.armanmaurya.archiv.feature.settings.SettingsScreen
+import com.armanmaurya.archiv.feature.settings.SettingsViewModel
 
 @Composable
 inline fun <reified T : ViewModel> NavBackStackEntry.sharedViewModel(
     navController: NavController
 ): T {
-    val navGraphRoute = destination.parent?.route ?: return viewModel()
+    val navGraphRoute = destination.parent?.route ?: return koinViewModel()
     val parentEntry = remember(this) {
         navController.getBackStackEntry(navGraphRoute)
     }
-    return viewModel(parentEntry)
+    return koinViewModel(viewModelStoreOwner = parentEntry)
 }
 
 // Order of bottom-nav destinations — used to pick slide direction
@@ -98,13 +100,9 @@ fun ArchivNavHost(
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
-    val documentViewModel: DocumentViewModel = viewModel(
-        factory = DocumentViewModel.factory(context)
-    )
-
-    val recentsViewModel: RecentsViewModel = viewModel(
-        factory = RecentsViewModel.factory(context)
-    )
+    val documentViewModel: DocumentViewModel = koinViewModel()
+    val recentsViewModel: RecentsViewModel = koinViewModel()
+    val storageManager: AppStorageManager = koinInject()
 
     val importPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -151,12 +149,12 @@ fun ArchivNavHost(
                         }
                     },
                     onOpenDocument = { documentId ->
-                        navController.navigate(Screen.pdfViewerRoute(documentId)) {
+                        navController.navigate(Screen.viewerRoute(documentId)) {
                             launchSingleTop = true
                         }
                     },
                     onOpenExternalDocument = { uri ->
-                        navController.navigate(Screen.pdfExternalViewerRoute(uri)) {
+                        navController.navigate(Screen.externalViewerRoute(uri)) {
                             popUpTo(Screen.DOCUMENTS) { inclusive = true }
                             launchSingleTop = true
                         }
@@ -184,12 +182,12 @@ fun ArchivNavHost(
                 RecentsScreen(
                     viewModel = recentsViewModel,
                     onOpenDocument = { documentId ->
-                        navController.navigate(Screen.pdfViewerRoute(documentId)) {
+                        navController.navigate(Screen.viewerRoute(documentId)) {
                             launchSingleTop = true
                         }
                     },
                     onOpenExternalDocument = { uri ->
-                        navController.navigate(Screen.pdfExternalViewerRoute(uri)) {
+                        navController.navigate(Screen.externalViewerRoute(uri)) {
                             launchSingleTop = true
                         }
                     }
@@ -292,12 +290,8 @@ fun ArchivNavHost(
                 popEnterTransition = { slideInHorizontally { -it } },
                 popExitTransition = { slideOutHorizontally { it } }
             ) {
-                val settingsViewModel: SettingsViewModel = viewModel(
-                    factory = SettingsViewModel.factory(context)
-                )
-                val backupViewModel: BackupViewModel = viewModel(
-                    factory = BackupViewModel.factory(context)
-                )
+                val settingsViewModel: SettingsViewModel = koinViewModel()
+                val backupViewModel: BackupViewModel = koinViewModel()
 
                 SettingsScreen(
                     viewModel = settingsViewModel,
@@ -323,9 +317,9 @@ fun ArchivNavHost(
             }
 
             composable(
-                route = Screen.PDF_VIEWER_ROUTE,
+                route = Screen.VIEWER_ROUTE,
                 arguments = listOf(
-                    navArgument(Screen.PDF_VIEWER_DOCUMENT_ID) {
+                    navArgument(Screen.VIEWER_DOCUMENT_ID) {
                         type = NavType.StringType
                     }
                 ),
@@ -335,15 +329,16 @@ fun ArchivNavHost(
                 popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) }
             ) { backStackEntry ->
                 val rawDocumentId = backStackEntry.arguments
-                    ?.getString(Screen.PDF_VIEWER_DOCUMENT_ID)
+                    ?.getString(Screen.VIEWER_DOCUMENT_ID)
                 val documentId = rawDocumentId?.let { Uri.decode(it) } ?: return@composable
 
                 val uri = documentViewModel.getDocumentFileUri(documentId) ?: return@composable
                 documentViewModel.onDocumentOpened(documentId)
 
-                PdfViewerScreen(
+                ViewerHostScreen(
                     uri = uri,
                     title = documentId,
+                    isExternal = false,
                     onBackClick = {
                         navController.popBackStack()
                     }
@@ -351,9 +346,9 @@ fun ArchivNavHost(
             }
 
             composable(
-                route = Screen.PDF_EXTERNAL_VIEWER_ROUTE,
+                route = Screen.EXTERNAL_VIEWER_ROUTE,
                 arguments = listOf(
-                    navArgument(Screen.PDF_EXTERNAL_URI) {
+                    navArgument(Screen.EXTERNAL_VIEWER_URI) {
                         type = NavType.StringType
                     }
                 ),
@@ -363,12 +358,12 @@ fun ArchivNavHost(
                 popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) }
             ) { backStackEntry ->
                 val rawUri = backStackEntry.arguments
-                    ?.getString(Screen.PDF_EXTERNAL_URI)
+                    ?.getString(Screen.EXTERNAL_VIEWER_URI)
                 val uri = rawUri?.let { Uri.parse(Uri.decode(it)) } ?: return@composable
 
-                val title = com.armanmaurya.archiv.ui.viewer.getFileName(context, uri) ?: "PDF Document"
+                val title = storageManager.getUriDisplayName(uri) ?: "Document"
 
-                PdfViewerScreen(
+                ViewerHostScreen(
                     uri = uri,
                     title = title,
                     isExternal = true,
@@ -412,12 +407,24 @@ fun ArchivNavHost(
                         }
                     },
                     onOpenScanner = {
-                        navController.navigate(Screen.SCANNER_FLOW) {
-                            launchSingleTop = true
+                        if (documentViewModel.hasStorageFolder.value == true) {
+                            navController.navigate(Screen.SCANNER_FLOW) {
+                                launchSingleTop = true
+                            }
+                        } else {
+                            navController.navigate(Screen.DOCUMENTS) {
+                                launchSingleTop = true
+                            }
                         }
                     },
                     onImportPdf = {
-                        importPdfLauncher.launch(arrayOf("application/pdf"))
+                        if (documentViewModel.hasStorageFolder.value == true) {
+                            importPdfLauncher.launch(arrayOf("*/*"))
+                        } else {
+                            navController.navigate(Screen.DOCUMENTS) {
+                                launchSingleTop = true
+                            }
+                        }
                     },
                     onClearRecents = {
                         recentsViewModel.clearHistory()
