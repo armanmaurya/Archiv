@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
@@ -47,8 +49,10 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -76,6 +80,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.armanmaurya.archiv.feature.viewer.components.BrightnessSlider
 import com.armanmaurya.archiv.feature.viewer.components.TopBar
@@ -147,26 +152,77 @@ fun BoxScope.PdfTopControlsOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { onMeasuredHeightPx(it.size.height) }
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TopBar(
-                title = title,
-                onBackClick = onBackClick,
-                actions = {
-                    if (pdfViewModel.isExternalDocument && !pdfViewModel.isAlreadySaved) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    shape = CircleShape,
+                    tonalElevation = 4.dp
+                ) {
+                    IconButton(
+                        onClick = onBackClick,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        tonalElevation = 4.dp
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+
+                if (pdfViewModel.isExternalDocument && !pdfViewModel.isAlreadySaved) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        tonalElevation = 4.dp
+                    ) {
                         if (pdfViewModel.isSaving) {
-                            LoadingIndicator(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .padding(4.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Box(
+                                modifier = Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         } else {
                             IconButton(
                                 onClick = {
                                     pdfViewModel.saveExternalDocument(uri) {
                                         Toast.makeText(context, "Saved to Archiv", Toast.LENGTH_SHORT).show()
                                     }
-                                }
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Save,
@@ -176,19 +232,31 @@ fun BoxScope.PdfTopControlsOverlay(
                             }
                         }
                     }
+                } else {
+                    // Keeps the filename pill centered when no right action is shown
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
-            )
-            BrightnessSlider(
-                manualBrightness = pdfViewModel.manualBrightness,
-                isAutoBrightness = pdfViewModel.isAutoBrightness,
-                onBrightnessChange = { pdfViewModel.updateBrightness(it) },
-                onToggleAuto = { pdfViewModel.toggleAutoBrightness(true) },
-                onInteractionFinished = { pdfViewModel.updateSliderInteraction(false) }
-            )
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                shape = CircleShape,
+                tonalElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                BrightnessSlider(
+                    manualBrightness = pdfViewModel.manualBrightness,
+                    isAutoBrightness = pdfViewModel.isAutoBrightness,
+                    onBrightnessChange = { pdfViewModel.updateBrightness(it) },
+                    onToggleAuto = { pdfViewModel.toggleAutoBrightness(true) },
+                    onInteractionFinished = { pdfViewModel.updateSliderInteraction(false) }
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BoxScope.PdfBottomControlsOverlay(
     uri: Uri,
@@ -204,37 +272,42 @@ fun BoxScope.PdfBottomControlsOverlay(
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         modifier = Modifier.align(Alignment.BottomCenter)
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
                 .onGloballyPositioned { onMeasuredHeightPx(it.size.height) }
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                shape = CircleShape,
+                tonalElevation = 4.dp
             ) {
-                IconButton(onClick = { pdfViewModel.openSearch() }) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        ViewerActions.shareDocument(context, uri, mimeType, "Share PDF")
-                    }
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "Share",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    FilledTonalIconButton(
+                        onClick = { pdfViewModel.openSearch() },
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search"
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            ViewerActions.shareDocument(context, uri, mimeType, "Share PDF")
+                        },
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share"
+                        )
+                    }
                 }
             }
         }

@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +68,8 @@ import coil3.compose.rememberAsyncImagePainter
 import com.armanmaurya.archiv.R
 import com.armanmaurya.archiv.core.format.DocumentFormat
 import com.armanmaurya.archiv.core.thumbnail.DocumentThumbnailRequest
+import com.armanmaurya.archiv.core.thumbnail.ThumbnailMemoryKeys
+import com.armanmaurya.archiv.core.thumbnail.rememberCachedThumbnailPainter
 import com.armanmaurya.archiv.domain.model.Document
 import java.io.File
 import java.text.DateFormat
@@ -281,6 +284,9 @@ private fun TagChip(
 @Composable
 internal fun DocumentOverflowMenu(
     onOpenWith: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
+    onEditTags: (() -> Unit)? = null,
     onRename: () -> Unit = {},
     onDelete: () -> Unit = {},
     enabled: Boolean,
@@ -288,18 +294,15 @@ internal fun DocumentOverflowMenu(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Box {
-        FilledTonalIconButton(
+        IconButton(
             onClick = { menuExpanded = true },
             enabled = enabled,
-            modifier = Modifier.size(34.dp),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = buttonColor
-            )
+            modifier = Modifier.size(34.dp)
         ) {
             Icon(
                 Icons.Filled.MoreVert,
                 contentDescription = stringResource(R.string.document_tags_more_actions),
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -316,6 +319,54 @@ internal fun DocumentOverflowMenu(
                     onOpenWith()
                 }
             )
+            if (onShare != null) {
+                DropdownMenuItem(
+                    text = { Text("Share") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onShare()
+                    }
+                )
+            }
+            if (onExport != null) {
+                DropdownMenuItem(
+                    text = { Text("Export") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.GetApp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onExport()
+                    }
+                )
+            }
+            if (onEditTags != null) {
+                DropdownMenuItem(
+                    text = { Text("Tags") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.LocalOffer,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onEditTags()
+                    }
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Rename") },
                 onClick = {
@@ -363,11 +414,17 @@ internal fun DocumentThumbnail(
     }
     val painter = rememberAsyncImagePainter(model = model)
     val state by painter.state.collectAsState()
+    val cachedPainter = rememberCachedThumbnailPainter(document.filePath)
+    LaunchedEffect(state, document.filePath) {
+        (state as? AsyncImagePainter.State.Success)?.let { success ->
+            ThumbnailMemoryKeys.record(document.filePath, success.result.memoryCacheKey)
+        }
+    }
 
     val extensionLabel = remember(document.fileName, document.format) {
-        document.fileName.substringAfterLast('.', "")
+        extractExtension(document.fileName)
             .uppercase()
-            .take(6)
+            .take(8)
             .ifBlank { document.format.displayLabel }
     }
     val badgeIcon = when (document.format) {
@@ -387,6 +444,15 @@ internal fun DocumentThumbnail(
         if (state is AsyncImagePainter.State.Success) {
             Image(
                 painter = painter,
+                contentDescription = "${document.format.displayLabel} thumbnail",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (cachedPainter != null && state !is AsyncImagePainter.State.Error) {
+            // Coil's painter starts empty for a frame even on a memory-cache hit; draw the cached
+            // bitmap meanwhile so re-entering the screen (e.g. hero back) never flashes the fallback.
+            Image(
+                painter = cachedPainter,
                 contentDescription = "${document.format.displayLabel} thumbnail",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -426,7 +492,24 @@ internal fun formatTimestamp(timestampMillis: Long): String {
         .format(Date(timestampMillis))
 }
 
+private val COMPOUND_EXTENSIONS = listOf(
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tar.zst"
+)
+
+internal fun extractExtension(fileName: String): String {
+    val lower = fileName.lowercase()
+    val compound = COMPOUND_EXTENSIONS.firstOrNull { lower.endsWith(it) }
+    if (compound != null) return fileName.takeLast(compound.length - 1)
+    return fileName.substringAfterLast('.', "")
+}
+
 internal fun formatDisplayName(fileName: String): String {
+    val lower = fileName.lowercase()
+    val compound = COMPOUND_EXTENSIONS.firstOrNull { lower.endsWith(it) }
+    if (compound != null) return fileName.dropLast(compound.length).ifBlank { fileName }
     return fileName.substringBeforeLast('.', fileName)
 }
 

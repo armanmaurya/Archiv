@@ -64,19 +64,43 @@
                 <data android:mimeType="application/vnd.oasis.opendocument.presentation" />
                 <data android:mimeType="application/epub+zip" />
             </intent-filter>
+        </activity>
 
+        <!-- Native Share Sheet target: save any file (including images) directly into SAF folder -->
+        <activity-alias
+            android:name=".ShareImportAlias"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="Save to Archiv">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <!-- Native Share Sheet target: open shared images in the Scanner to combine into PDF -->
+        <activity-alias
+            android:name=".ShareScanToPdfAlias"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="Scan to PDF">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".feature.crash.CrashActivity"

@@ -3,10 +3,13 @@ package com.armanmaurya.archiv.feature.viewer.image
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -14,12 +17,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -44,21 +51,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
-import com.armanmaurya.archiv.feature.viewer.components.BrightnessSlider
-import com.armanmaurya.archiv.feature.viewer.components.TopBar
+import com.armanmaurya.archiv.core.thumbnail.rememberCachedThumbnailPainter
+import com.armanmaurya.archiv.feature.viewer.core.imageHero
 import com.armanmaurya.archiv.feature.viewer.core.ViewerActions
-import com.armanmaurya.archiv.feature.viewer.core.WindowBrightnessEffect
 import org.koin.androidx.compose.koinViewModel
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun ImageViewerScreen(
     uri: Uri,
@@ -70,11 +78,6 @@ fun ImageViewerScreen(
 ) {
     val context = LocalContext.current
 
-    WindowBrightnessEffect(
-        manualBrightness = viewModel.manualBrightness,
-        isAutoBrightness = viewModel.isAutoBrightness
-    )
-
     LaunchedEffect(uri, isExternal) {
         viewModel.initialize(uri, isExternal)
     }
@@ -82,6 +85,11 @@ fun ImageViewerScreen(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var loadState by remember { mutableStateOf<AsyncImagePainter.State?>(null) }
+    var controlsAppeared by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        controlsAppeared = true
+    }
 
     Box(
         modifier = Modifier
@@ -117,25 +125,63 @@ fun ImageViewerScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(uri)
-                    .build(),
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
-                onState = { loadState = it },
+            // The grid thumbnail is already decoded in memory: draw it from the hero's first frame
+            // (AsyncImage itself draws nothing until its request resolves) and take the image's
+            // aspect ratio from it before the full image loads.
+            val cachedThumbnail = rememberCachedThumbnailPainter(uri.toString())
+            val placeholderAspect = cachedThumbnail?.intrinsicSize
+                ?.takeIf { it.isSpecified && it.width > 0f && it.height > 0f }
+                ?.let { it.width / it.height }
+            val loadedAspect = (loadState as? AsyncImagePainter.State.Success)
+                ?.painter?.intrinsicSize
+                ?.takeIf { it.isSpecified && it.width > 0f && it.height > 0f }
+                ?.let { it.width / it.height }
+            val aspectRatio = loadedAspect ?: placeholderAspect
+            // Box is sized to the image's own aspect ratio, so Crop shows the whole photo at rest,
+            // and the grid's square center crop while the hero is still square.
+            val contentScale = if (aspectRatio != null) ContentScale.Crop else ContentScale.Fit
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .then(
+                        if (aspectRatio != null) {
+                            Modifier.aspectRatio(aspectRatio)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    )
+                    .imageHero(
+                        key = "image-hero-$uri",
+                        restCorner = 0.dp,
+                        otherEndCorner = 12.dp
+                    )
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x
                         translationY = offset.y
                     }
-            )
+            ) {
+                if (cachedThumbnail != null && loadState !is AsyncImagePainter.State.Success) {
+                    Image(
+                        painter = cachedThumbnail,
+                        contentDescription = null,
+                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(uri)
+                        .build(),
+                    contentDescription = title,
+                    contentScale = contentScale,
+                    onState = { loadState = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             when (loadState) {
-                is AsyncImagePainter.State.Loading -> {
+                is AsyncImagePainter.State.Loading -> if (cachedThumbnail == null) {
                     LoadingIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 is AsyncImagePainter.State.Error -> {
@@ -150,56 +196,102 @@ fun ImageViewerScreen(
         }
 
         AnimatedVisibility(
-            visible = viewModel.isTopBarVisible,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+            visible = viewModel.isTopBarVisible && controlsAppeared,
+            enter = fadeIn(tween(240)) + slideInVertically(initialOffsetY = { -it / 2 }),
+            exit = fadeOut(tween(150)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                TopBar(
-                    title = title,
-                    onBackClick = onBackClick,
-                    actions = {
-                        if (viewModel.isExternalDocument && !viewModel.isAlreadySaved) {
-                            if (viewModel.isSaving) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    shape = CircleShape,
+                    tonalElevation = 4.dp
+                ) {
+                    IconButton(
+                        onClick = onBackClick,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        tonalElevation = 4.dp
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+
+                if (viewModel.isExternalDocument && !viewModel.isAlreadySaved) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        tonalElevation = 4.dp
+                    ) {
+                        if (viewModel.isSaving) {
+                            Box(
+                                modifier = Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 LoadingIndicator(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .padding(4.dp),
+                                    modifier = Modifier.size(24.dp),
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        viewModel.saveExternalDocument(uri) {
-                                            Toast.makeText(context, "Saved to Archiv", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    shapes = IconButtonDefaults.shapes()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Save,
-                                        contentDescription = "Save to Archiv",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    viewModel.saveExternalDocument(uri) {
+                                        Toast.makeText(context, "Saved to Archiv", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Save,
+                                    contentDescription = "Save to Archiv",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
-                )
-                BrightnessSlider(
-                    manualBrightness = viewModel.manualBrightness,
-                    isAutoBrightness = viewModel.isAutoBrightness,
-                    onBrightnessChange = { viewModel.updateBrightness(it) },
-                    onToggleAuto = { viewModel.toggleAutoBrightness(true) },
-                    onInteractionFinished = { viewModel.updateSliderInteraction(false) }
-                )
+                } else {
+                    // Keeps the filename pill centered when no right action is shown
+                    androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(48.dp))
+                }
             }
         }
 
         AnimatedVisibility(
-            visible = viewModel.isTopBarVisible,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            visible = viewModel.isTopBarVisible && controlsAppeared,
+            enter = fadeIn(tween(240)) + slideInVertically(initialOffsetY = { it / 2 }),
+            exit = fadeOut(tween(150)) + slideOutVertically(targetOffsetY = { it / 2 }),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

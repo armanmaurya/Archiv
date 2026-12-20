@@ -5,6 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.AnimatedVisibility
@@ -13,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +31,8 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.armanmaurya.archiv.core.format.DocumentFormat
+import com.armanmaurya.archiv.core.format.MimeTypeResolver
 import com.armanmaurya.archiv.core.storage.AppStorageManager
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -47,6 +53,9 @@ import com.armanmaurya.archiv.feature.documents.components.BottomBarWithFab
 import com.armanmaurya.archiv.feature.documents.components.NavDestination
 import com.armanmaurya.archiv.feature.recents.RecentsScreen
 import com.armanmaurya.archiv.feature.recents.RecentsViewModel
+import com.armanmaurya.archiv.feature.viewer.core.LocalAnimatedVisibilityScope
+import com.armanmaurya.archiv.feature.viewer.core.LocalImageHeroSource
+import com.armanmaurya.archiv.feature.viewer.core.LocalSharedTransitionScope
 import com.armanmaurya.archiv.feature.viewer.core.ViewerHostScreen
 import com.armanmaurya.archiv.feature.settings.AboutScreen
 import com.armanmaurya.archiv.feature.settings.BackupViewModel
@@ -101,6 +110,7 @@ fun ArchivNavHost(
     val context = LocalContext.current
     var scrollToIndexHint by remember { mutableStateOf<Int?>(null) }
     var sharedImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var lastImageHeroSource by remember { mutableStateOf("documents") }
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
@@ -108,6 +118,31 @@ fun ArchivNavHost(
     val recentsViewModel: RecentsViewModel = koinViewModel()
     val updateViewModel: UpdateViewModel = koinViewModel()
     val storageManager: AppStorageManager = koinInject()
+    val mimeTypeResolver: MimeTypeResolver = koinInject()
+    val isImageViewerEntry: (NavBackStackEntry) -> Boolean = { entry ->
+        if (entry.destination.route != Screen.VIEWER_ROUTE) {
+            false
+        } else {
+            val documentId = entry.arguments?.getString(Screen.VIEWER_DOCUMENT_ID)
+            if (documentId == null) {
+                false
+            } else {
+                val doc = documentViewModel.documents.value.find { it.id == documentId }
+                if (doc != null) {
+                    doc.format == DocumentFormat.IMAGE
+                } else {
+                    val uri = documentViewModel.getDocumentFileUri(documentId)
+                    if (uri == null) {
+                        false
+                    } else {
+                        val displayName = storageManager.getUriDisplayName(uri) ?: documentId
+                        val mimeType = mimeTypeResolver.resolveMimeType(uri, fallbackName = displayName)
+                        mimeTypeResolver.resolveFormat(fileName = displayName, mimeType = mimeType) == DocumentFormat.IMAGE
+                    }
+                }
+            }
+        }
+    }
     val updateContext = androidx.compose.ui.platform.LocalContext.current
     val updateAvailable by updateViewModel.updateAvailable.collectAsState()
     val currentVersionName = remember(updateContext) {
@@ -147,37 +182,44 @@ fun ArchivNavHost(
                 popEnterTransition = { slideInHorizontally { -it } },
                 popExitTransition = { slideOutHorizontally { it } }
             ) {
-                DocumentsScreen(
-                    viewModel = documentViewModel,
-                    sharedIntent = sharedIntent,
-                    onSharedIntentProcessed = onSharedIntentProcessed,
-                    onOpenScanner = { initialImages ->
-                        if (initialImages.isNotEmpty()) {
-                            sharedImages = initialImages
-                        }
-                        navController.navigate(Screen.SCANNER_FLOW) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenSettings = {
-                        navController.navigate(Screen.SETTINGS) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenDocument = { documentId ->
-                        navController.navigate(Screen.viewerRoute(documentId)) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenExternalDocument = { uri ->
-                        navController.navigate(Screen.externalViewerRoute(uri)) {
-                            popUpTo(Screen.DOCUMENTS) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    },
-                    sharedTransitionScope = this@SharedTransitionLayout,
-                    animatedVisibilityScope = this
-                )
+                CompositionLocalProvider(
+                    LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                    LocalAnimatedVisibilityScope provides this,
+                    LocalImageHeroSource provides "documents"
+                ) {
+                    DocumentsScreen(
+                        viewModel = documentViewModel,
+                        sharedIntent = sharedIntent,
+                        onSharedIntentProcessed = onSharedIntentProcessed,
+                        onOpenScanner = { initialImages ->
+                            if (initialImages.isNotEmpty()) {
+                                sharedImages = initialImages
+                            }
+                            navController.navigate(Screen.SCANNER_FLOW) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenSettings = {
+                            navController.navigate(Screen.SETTINGS) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenDocument = { documentId ->
+                            lastImageHeroSource = "documents"
+                            navController.navigate(Screen.viewerRoute(documentId)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenExternalDocument = { uri ->
+                            navController.navigate(Screen.externalViewerRoute(uri)) {
+                                popUpTo(Screen.DOCUMENTS) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        animatedVisibilityScope = this
+                    )
+                }
             }
 
             composable(
@@ -195,19 +237,26 @@ fun ArchivNavHost(
                 popEnterTransition = { slideInHorizontally { -it } },
                 popExitTransition = { slideOutHorizontally { it } }
             ) {
-                RecentsScreen(
-                    viewModel = recentsViewModel,
-                    onOpenDocument = { documentId ->
-                        navController.navigate(Screen.viewerRoute(documentId)) {
-                            launchSingleTop = true
+                CompositionLocalProvider(
+                    LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                    LocalAnimatedVisibilityScope provides this,
+                    LocalImageHeroSource provides "recents"
+                ) {
+                    RecentsScreen(
+                        viewModel = recentsViewModel,
+                        onOpenDocument = { documentId ->
+                            lastImageHeroSource = "recents"
+                            navController.navigate(Screen.viewerRoute(documentId)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenExternalDocument = { uri ->
+                            navController.navigate(Screen.externalViewerRoute(uri)) {
+                                launchSingleTop = true
+                            }
                         }
-                    },
-                    onOpenExternalDocument = { uri ->
-                        navController.navigate(Screen.externalViewerRoute(uri)) {
-                            launchSingleTop = true
-                        }
-                    }
-                )
+                    )
+                }
             }
 
             navigation(
@@ -358,26 +407,46 @@ fun ArchivNavHost(
                         type = NavType.StringType
                     }
                 ),
-                enterTransition = { slideInHorizontally(initialOffsetX = { it }) },
-                exitTransition = { slideOutHorizontally(targetOffsetX = { -it }) },
-                popEnterTransition = { slideInHorizontally(initialOffsetX = { -it }) },
-                popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) }
+                enterTransition = {
+                    if (isImageViewerEntry(targetState)) fadeIn(tween(220))
+                    else slideInHorizontally(initialOffsetX = { it })
+                },
+                exitTransition = {
+                    if (isImageViewerEntry(initialState)) fadeOut(tween(180))
+                    else slideOutHorizontally(targetOffsetX = { -it })
+                },
+                popEnterTransition = {
+                    if (isImageViewerEntry(targetState)) fadeIn(tween(220))
+                    else slideInHorizontally(initialOffsetX = { -it })
+                },
+                popExitTransition = {
+                    if (isImageViewerEntry(initialState)) fadeOut(tween(180))
+                    else slideOutHorizontally(targetOffsetX = { it })
+                }
             ) { backStackEntry ->
-                val rawDocumentId = backStackEntry.arguments
+                val documentId = backStackEntry.arguments
                     ?.getString(Screen.VIEWER_DOCUMENT_ID)
-                val documentId = rawDocumentId?.let { Uri.decode(it) } ?: return@composable
+                    ?: return@composable
 
                 val uri = documentViewModel.getDocumentFileUri(documentId) ?: return@composable
                 documentViewModel.onDocumentOpened(documentId)
+                val title = storageManager.getUriDisplayName(uri)
+                    ?: documentId.substringAfterLast('/').substringAfterLast(':')
 
-                ViewerHostScreen(
-                    uri = uri,
-                    title = documentId,
-                    isExternal = false,
-                    onBackClick = {
-                        navController.popBackStack()
-                    }
-                )
+                CompositionLocalProvider(
+                    LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                    LocalAnimatedVisibilityScope provides this,
+                    LocalImageHeroSource provides lastImageHeroSource
+                ) {
+                    ViewerHostScreen(
+                        uri = uri,
+                        title = title,
+                        isExternal = false,
+                        onBackClick = {
+                            navController.popBackStack()
+                        }
+                    )
+                }
             }
 
             composable(
@@ -394,7 +463,7 @@ fun ArchivNavHost(
             ) { backStackEntry ->
                 val rawUri = backStackEntry.arguments
                     ?.getString(Screen.EXTERNAL_VIEWER_URI)
-                val uri = rawUri?.let { Uri.parse(Uri.decode(it)) } ?: return@composable
+                val uri = rawUri?.let { Uri.parse(it) } ?: return@composable
 
                 val title = storageManager.getUriDisplayName(uri) ?: "Document"
 

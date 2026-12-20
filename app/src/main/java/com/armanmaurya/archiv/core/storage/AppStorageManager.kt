@@ -99,6 +99,43 @@ class AppStorageManager(
         )
     }
 
+    fun copyUriToSafFolder(
+        treeUriString: String?,
+        sourceUri: Uri,
+        desiredName: String,
+        mimeType: String
+    ): SafSavedFile {
+        val folder = resolveTreeFolder(treeUriString)
+            ?: throw StorageFolderNotSetException()
+        val uniqueName = buildUniqueSafName(folder, desiredName, defaultExtension = "")
+        val target = folder.createFile(mimeType, uniqueName)
+            ?: throw IOException("Unable to create file in the selected storage folder.")
+
+        try {
+            appContext.contentResolver.openInputStream(sourceUri)?.use { input ->
+                appContext.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
+                    input.copyTo(out)
+                    out.flush()
+                } ?: throw IOException("Unable to open output stream for selected storage folder.")
+            } ?: throw IOException("Unable to read selected document.")
+        } catch (ex: Exception) {
+            runCatching { target.delete() }
+            throw if (ex is IOException) ex else IOException("Unable to import document: ${ex.message}", ex)
+        }
+
+        val now = System.currentTimeMillis()
+        val actualName = getUriDisplayName(target.uri) ?: target.name ?: uniqueName
+        val actualSize = getUriFileSize(target.uri)
+        val actualModified = getUriLastModified(target.uri).takeIf { it > 0L } ?: now
+        return SafSavedFile(
+            uri = target.uri,
+            displayName = actualName,
+            sizeBytes = actualSize,
+            lastModifiedMillis = actualModified,
+            mimeType = mimeType
+        )
+    }
+
     fun renameSafDocument(documentUri: Uri, desiredName: String): Uri? {
         if (documentUri.scheme == "content") {
             val docFile = DocumentFile.fromSingleUri(appContext, documentUri)
@@ -124,6 +161,11 @@ class AppStorageManager(
             val file = resolveLegacyFile(documentUri.toString())
             file?.delete() ?: false
         }
+    }
+
+    fun listLegacyFiles(): List<File> {
+        val legacyDir = appContext.getExternalFilesDir("documents") ?: return emptyList()
+        return legacyDir.listFiles()?.filter { it.isFile } ?: emptyList()
     }
 
     fun resolveLegacyFile(documentIdOrPath: String): File? {

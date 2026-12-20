@@ -61,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
+        val isScanTarget = intent.component?.className?.endsWith("ShareScanToPdfAlias") == true
+
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
@@ -70,18 +72,20 @@ class MainActivity : AppCompatActivity() {
                 val type = intent.type ?: return
                 val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
 
-                sharedIntent = when {
-                    type.startsWith("image/") -> SharedIntent.Images(listOf(uri))
-                    else -> SharedIntent.Documents(listOf(uri))
+                sharedIntent = if (isScanTarget && type.startsWith("image/")) {
+                    SharedIntent.Images(listOf(uri))
+                } else {
+                    SharedIntent.Documents(listOf(uri))
                 }
             }
             Intent.ACTION_SEND_MULTIPLE -> {
                 val type = intent.type ?: return
                 val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: return
 
-                sharedIntent = when {
-                    type.startsWith("image/") -> SharedIntent.Images(uris)
-                    else -> SharedIntent.Documents(uris)
+                sharedIntent = if (isScanTarget && type.startsWith("image/")) {
+                    SharedIntent.Images(uris)
+                } else {
+                    SharedIntent.Documents(uris)
                 }
             }
         }

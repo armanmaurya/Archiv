@@ -88,20 +88,36 @@ class RoomDocumentLibraryRepositoryTest {
     }
 
     @Test
-    fun `importDocument links content URI with persistable permission without copying`() = runTest {
-        val uri = mockk<Uri> {
+    fun `importDocument copies file into SAF folder and indexes new URI in Room`() = runTest {
+        val sourceUri = mockk<Uri> {
             every { this@mockk.toString() } returns "content://downloads/notes.md"
+            every { scheme } returns "content"
+        }
+        val savedUri = mockk<Uri> {
+            every { this@mockk.toString() } returns "content://saf/tree/docs/notes.md"
             every { scheme } returns "content"
         }
         val storageManager = mockk<AppStorageManager>(relaxed = true) {
             every { resolveTreeFolder("content://saf/tree/docs") } returns mockk(relaxed = true)
-            every { getUriDisplayName(uri) } returns "notes.md"
+            every { getUriDisplayName(sourceUri) } returns "notes.md"
             every { resolveImportedFileName("notes.md", any()) } returns "notes.md"
-            every { getUriFileSize(uri) } returns 512L
-            every { getUriLastModified(uri) } returns 9999L
+            every {
+                copyUriToSafFolder(
+                    treeUriString = "content://saf/tree/docs",
+                    sourceUri = sourceUri,
+                    desiredName = "notes.md",
+                    mimeType = "text/markdown"
+                )
+            } returns SafSavedFile(
+                uri = savedUri,
+                displayName = "notes.md",
+                sizeBytes = 512L,
+                lastModifiedMillis = 9999L,
+                mimeType = "text/markdown"
+            )
         }
         val mimeResolver = mockk<MimeTypeResolver>(relaxed = true) {
-            every { resolveMimeType(uri, "notes.md") } returns "text/markdown"
+            every { resolveMimeType(sourceUri, "notes.md") } returns "text/markdown"
             every { extensionForMimeType("text/markdown", "") } returns "md"
         }
         val settingsRepo = mockk<SettingsRepository> {
@@ -119,14 +135,21 @@ class RoomDocumentLibraryRepositoryTest {
             dispatchers = testDispatchers
         )
 
-        repo.importDocument(uri)
+        repo.importDocument(sourceUri)
 
-        verify { storageManager.takePersistablePermissions(uri, write = true) }
+        verify {
+            storageManager.copyUriToSafFolder(
+                treeUriString = "content://saf/tree/docs",
+                sourceUri = sourceUri,
+                desiredName = "notes.md",
+                mimeType = "text/markdown"
+            )
+        }
         coVerify {
             documentDao.upsert(
                 match {
-                    it.id == "content://downloads/notes.md" &&
-                        it.filePath == "content://downloads/notes.md" &&
+                    it.id == "content://saf/tree/docs/notes.md" &&
+                        it.filePath == "content://saf/tree/docs/notes.md" &&
                         it.fileName == "notes.md" &&
                         it.mimeType == "text/markdown" &&
                         it.fileSizeBytes == 512L
@@ -295,5 +318,89 @@ class RoomDocumentLibraryRepositoryTest {
         coVerify { documentDao.deleteById("content://saf/docs/gone.txt") }
         coVerify(exactly = 0) { documentDao.deleteById("legacy_scan.pdf") }
         coVerify { tagDao.deleteOrphanedTags() }
+    }
+
+    @Test
+    fun `syncStorageFolder migrates legacy tracked and orphaned files into SAF folder and removes private copies`() = runTest {
+        val tempDir = kotlin.io.path.createTempDirectory("archiv_legacy").toFile()
+        val trackedFile = java.io.File(tempDir, "old_doc.pdf").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val orphanedFile = java.io.File(tempDir, "orphan.pdf").apply { writeBytes(byteArrayOf(5, 6, 7)) }
+
+        val trackedSafUri = mockk<Uri>(relaxed = true) { every { this@mockk.toString() } returns "content://saf/docs/old_doc.pdf" }
+        val orphanSafUri = mockk<Uri>(relaxed = true) { every { this@mockk.toString() } returns "content://saf/docs/orphan.pdf" }
+        val folder = mockk<androidx.documentfile.provider.DocumentFile> {
+            every { listFiles() } returns emptyArray()
+        }
+        val storageManager = mockk<AppStorageManager>(relaxed = true) {
+            every { resolveTreeFolder("content://saf/tree/docs") } returns folder
+            every { resolveLegacyFile(trackedFile.absolutePath) } returns trackedFile
+            every { listLegacyFiles() } returns listOf(trackedFile, orphanedFile)
+            every {
+                writeBytesToSafFolder(
+                    treeUriString = "content://saf/tree/docs",
+                    bytes = any(),
+                    desiredName = "old_doc.pdf",
+                    mimeType = "application/pdf"
+                )
+            } returns SafSavedFile(trackedSafUri, "old_doc.pdf", 4L, 2000L, "application/pdf")
+            every {
+                writeBytesToSafFolder(
+                    treeUriString = "content://saf/tree/docs",
+                    bytes = any(),
+                    desiredName = "orphan.pdf",
+                    mimeType = "application/pdf"
+                )
+            } returns SafSavedFile(orphanSafUri, "orphan.pdf", 3L, 2001L, "application/pdf")
+        }
+        val mimeResolver = mockk<MimeTypeResolver>(relaxed = true) {
+            every { resolveMimeType(any<java.io.File>()) } returns "application/pdf"
+        }
+        val legacyEntity = DocumentEntity(
+            id = "old_doc.pdf",
+            fileName = "old_doc.pdf",
+            filePath = trackedFile.absolutePath,
+            fileSizeBytes = 4L,
+            modifiedAtMillis = 1000L,
+            lastOpenedAtMillis = 888L,
+            mimeType = "application/pdf"
+        )
+        val documentDao = mockk<DocumentDao>(relaxed = true) {
+            coEvery { getAll() } returns listOf(
+                com.armanmaurya.archiv.data.local.relations.DocumentWithTags(legacyEntity, emptyList())
+            )
+        }
+        val documentTagDao = mockk<DocumentTagDao>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository> {
+            every { storageFolderUri } returns flowOf("content://saf/tree/docs")
+        }
+
+        val repo = RoomDocumentLibraryRepository(
+            documentDao = documentDao,
+            tagDao = mockk(relaxed = true),
+            documentTagDao = documentTagDao,
+            storageManager = storageManager,
+            downloadsExporter = mockk(relaxed = true),
+            mimeTypeResolver = mimeResolver,
+            settingsRepository = settingsRepo,
+            dispatchers = testDispatchers
+        )
+
+        repo.syncStorageFolder()
+
+        coVerify {
+            documentDao.upsert(
+                match { it.id == "content://saf/docs/old_doc.pdf" && it.lastOpenedAtMillis == 888L }
+            )
+        }
+        coVerify { documentTagDao.updateDocumentId("old_doc.pdf", "content://saf/docs/old_doc.pdf") }
+        coVerify { documentDao.deleteById("old_doc.pdf") }
+        coVerify {
+            documentDao.upsert(
+                match { it.id == "content://saf/docs/orphan.pdf" && it.fileSizeBytes == 3L }
+            )
+        }
+        org.junit.Assert.assertFalse(trackedFile.exists())
+        org.junit.Assert.assertFalse(orphanedFile.exists())
+        tempDir.deleteRecursively()
     }
 }

@@ -45,7 +45,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Description
@@ -54,14 +54,18 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,16 +161,17 @@ fun BottomBarWithFab(
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
 
-    CenteredPillWithSideFab(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                bottom = navBarPadding + 16.dp,
-                start = 16.dp,
-                end = 16.dp,
-            ),
-        pill = {
-            // ── Centred pill nav bar ──────────────────────────────────────────────
+    val isRecents = currentDestination == NavDestination.RECENTS
+    val isSettings = currentDestination == NavDestination.SETTINGS
+    val fabCoreWidth by animateDpAsState(
+        targetValue = if (isSettings) 0.dp else 56.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "fabCoreWidth",
+    )
+    val navPillContent: @Composable () -> Unit = {
         Surface(
             shape = FloatingNavShape,
             color = MaterialTheme.colorScheme.primary,
@@ -191,165 +196,128 @@ fun BottomBarWithFab(
                 }
             }
         }
-        },
-        fab = {
-            // ── Expandable FAB menu (opens upward) ──
-            Column(horizontalAlignment = Alignment.End) {
-            // Speed-dial items
-            AnimatedVisibility(
-                visible = fabExpanded && currentDestination != NavDestination.RECENTS,
-                enter = fadeIn(tween(180)) + expandVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    expandFrom = Alignment.Bottom,
-                ),
-                exit = fadeOut(tween(120)) + shrinkVertically(
-                    animationSpec = tween(150),
-                    shrinkTowards = Alignment.Bottom,
-                ),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 12.dp),
-                ) {
-                    FabMenuItem(
-                        icon = Icons.Filled.UploadFile,
-                        label = "Import File",
-                        onClick = {
-                            fabExpanded = false
-                            onImportPdf()
-                        },
-                    )
-                    FabMenuItem(
-                        icon = Icons.Filled.CameraAlt,
-                        label = "Scan",
-                        onClick = {
-                            fabExpanded = false
-                            onOpenScanner()
-                        },
-                    )
-                }
-            }
+    }
 
-            // The toggle FAB itself
-            val isRecents = currentDestination == NavDestination.RECENTS
-            val fabRotation by animateFloatAsState(
-                targetValue = if (fabExpanded && !isRecents) 45f else 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "fabRotation",
-            )
-            val fabMorphProgress by animateFloatAsState(
-                targetValue = if (fabExpanded && !isRecents) 1f else 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "fabMorphProgress",
-            )
-            val fabShape = if (isRecents) {
-                CircleShape
-            } else {
-                rememberMorphShape(
-                    startPolygon = MaterialShapes.Cookie4Sided,
-                    endPolygon = MaterialShapes.Circle,
-                    progress = fabMorphProgress,
-                )
-            }
-            val fabContainerColor by animateColorAsState(
-                targetValue = if (fabExpanded && !isRecents)
-                    MaterialTheme.colorScheme.primary
-                else
-                    MaterialTheme.colorScheme.primaryContainer,
-                animationSpec = tween(220),
-                label = "fabContainerColor",
-            )
-            val fabContentColor by animateColorAsState(
-                targetValue = if (fabExpanded && !isRecents)
-                    MaterialTheme.colorScheme.onPrimary
-                else
-                    MaterialTheme.colorScheme.onPrimaryContainer,
-                animationSpec = tween(220),
-                label = "fabContentColor",
-            )
-
-            FloatingActionButton(
-                onClick = {
-                    if (isRecents) {
-                        onClearRecents()
+    // Keep a single stable layout slot so NavPill animations play smoothly across all tabs.
+    // FloatingActionButtonMenu adds its own 16.dp end/bottom padding around the FAB.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = navBarPadding),
+    ) {
+        CenteredPillWithSideFab(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            gap = if (isSettings) 0.dp else 16.dp,
+            fabCoreSize = fabCoreWidth,
+            pill = navPillContent,
+            fab = {
+                AnimatedContent(
+                    targetState = isRecents,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + scaleIn(
+                            initialScale = 0.72f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )).togetherWith(
+                            fadeOut(tween(120)) + scaleOut(
+                                targetScale = 0.72f,
+                                animationSpec = tween(120),
+                            )
+                        )
+                    },
+                    label = "fabSwitch",
+                ) { recents ->
+                    if (recents) {
+                        FloatingActionButton(
+                            onClick = onClearRecents,
+                            shape = CircleShape,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            elevation = FloatingActionButtonDefaults.elevation(
+                                defaultElevation = 2.dp,
+                                pressedElevation = 4.dp,
+                                focusedElevation = 2.dp,
+                                hoveredElevation = 3.dp,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteSweep,
+                                contentDescription = "Clear History",
+                            )
+                        }
                     } else {
-                        fabExpanded = !fabExpanded
+                        Spacer(Modifier.size(fabCoreWidth.coerceAtLeast(0.dp)))
+                    }
+                }
+            },
+        )
+        AnimatedVisibility(
+            visible = !isRecents && !isSettings,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.72f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            ),
+            exit = fadeOut(tween(120)) + scaleOut(
+                targetScale = 0.72f,
+                animationSpec = tween(120),
+            ),
+        ) {
+            FloatingActionButtonMenu(
+                expanded = fabExpanded,
+                button = {
+                    ToggleFloatingActionButton(
+                        checked = fabExpanded,
+                        onCheckedChange = { fabExpanded = it },
+                    ) {
+                        val iconVector by remember {
+                            derivedStateOf {
+                                if (checkedProgress > 0.5f) Icons.Filled.Close else Icons.Filled.Add
+                            }
+                        }
+                        Icon(
+                            imageVector = iconVector,
+                            contentDescription = if (fabExpanded) "Close" else "Add",
+                            modifier = Modifier.animateIcon({ checkedProgress }),
+                        )
                     }
                 },
-                shape = fabShape,
-                containerColor = fabContainerColor,
-                contentColor = fabContentColor,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 2.dp,
-                    pressedElevation = 4.dp,
-                    focusedElevation = 2.dp,
-                    hoveredElevation = 3.dp,
-                ),
             ) {
-                Icon(
-                    imageVector = if (isRecents) Icons.Filled.DeleteSweep else Icons.Filled.Add,
-                    contentDescription = if (isRecents) "Clear History" else if (fabExpanded) "Close" else "Add",
-                    modifier = Modifier.graphicsLayer { rotationZ = fabRotation },
+                FloatingActionButtonMenuItem(
+                    onClick = {
+                        fabExpanded = false
+                        onImportPdf()
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.MoveToInbox,
+                            contentDescription = null,
+                        )
+                    },
+                    text = { Text("Import") },
+                )
+                FloatingActionButtonMenuItem(
+                    onClick = {
+                        fabExpanded = false
+                        onOpenScanner()
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.CameraAlt,
+                            contentDescription = null,
+                        )
+                    },
+                    text = { Text("Scan") },
                 )
             }
-        }
-        }
-    )
-}
-
-// ── Speed-dial item ───────────────────────────────────────────────────────────
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FabMenuItem(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val cookieShape = MaterialShapes.Cookie4Sided.toShape()
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.End,
-    ) {
-        // Label chip
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 0.dp,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        // Mini FAB
-        SmallFloatingActionButton(
-            onClick = onClick,
-            shape = cookieShape,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            elevation = FloatingActionButtonDefaults.elevation(2.dp, 4.dp, 2.dp, 3.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

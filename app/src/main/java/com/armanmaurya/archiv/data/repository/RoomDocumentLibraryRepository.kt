@@ -20,6 +20,8 @@ import com.armanmaurya.archiv.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -33,6 +35,8 @@ class RoomDocumentLibraryRepository(
     private val settingsRepository: SettingsRepository,
     private val dispatchers: DispatcherProvider
 ) : DocumentLibraryRepository {
+
+    private val syncMutex = Mutex()
 
     override fun observeDocuments(
         searchQuery: String,
@@ -90,25 +94,28 @@ class RoomDocumentLibraryRepository(
         if (storageManager.resolveTreeFolder(treeUri) == null) {
             throw StorageFolderNotSetException()
         }
-        storageManager.takePersistablePermissions(uri, write = true)
 
         val displayName = storageManager.getUriDisplayName(uri)
         val mimeType = mimeTypeResolver.resolveMimeType(uri, displayName)
         val fallbackExtension = mimeTypeResolver.extensionForMimeType(mimeType, fallback = "")
         val targetName = storageManager.resolveImportedFileName(displayName, fallbackExtension)
-        val fileSize = storageManager.getUriFileSize(uri)
-        val modified = storageManager.getUriLastModified(uri).takeIf { it > 0L }
-            ?: System.currentTimeMillis()
-        val uriString = uri.toString()
+
+        val saved = storageManager.copyUriToSafFolder(
+            treeUriString = treeUri,
+            sourceUri = uri,
+            desiredName = targetName,
+            mimeType = mimeType
+        )
+        val uriString = saved.uri.toString()
 
         val entity = DocumentEntity(
             id = uriString,
-            fileName = targetName,
+            fileName = saved.displayName,
             filePath = uriString,
-            fileSizeBytes = fileSize,
-            modifiedAtMillis = modified,
+            fileSizeBytes = saved.sizeBytes,
+            modifiedAtMillis = saved.lastModifiedMillis,
             lastOpenedAtMillis = System.currentTimeMillis(),
-            mimeType = mimeType
+            mimeType = saved.mimeType
         )
         documentDao.upsert(entity)
     }
@@ -171,73 +178,149 @@ class RoomDocumentLibraryRepository(
     }
 
     override suspend fun syncStorageFolder() = withContext(dispatchers.io) {
-        val treeUriString = settingsRepository.storageFolderUri.first()
-        val folder = storageManager.resolveTreeFolder(treeUriString) ?: return@withContext
+        syncMutex.withLock {
+            val treeUriString = settingsRepository.storageFolderUri.first()
+            val folder = storageManager.resolveTreeFolder(treeUriString) ?: return@withLock
 
-        val safFiles = runCatching {
-            folder.listFiles().filter { it.isFile && !it.name.isNullOrBlank() }
-        }.getOrDefault(emptyList())
+            // 0. Automatically migrate any legacy in-app files into the user-chosen SAF folder
+            migrateLegacyFilesToSafFolder(treeUriString)
 
-        val safById = safFiles.associateBy { it.uri.toString() }
+            val safFiles = runCatching {
+                folder.listFiles().filter { it.isFile && !it.name.isNullOrBlank() }
+            }.getOrDefault(emptyList())
+
+            val safById = safFiles.associateBy { it.uri.toString() }
+            val existingDocs = documentDao.getAll().map { it.document }
+            val existingById = existingDocs.associateBy { it.id }
+
+            // 1. Add new files & refresh modified metadata for existing files inside SAF folder
+            for (docFile in safFiles) {
+                val uri = docFile.uri
+                val id = uri.toString()
+                val displayName = docFile.name ?: storageManager.getUriDisplayName(uri) ?: continue
+                val size = docFile.length().takeIf { it > 0L } ?: storageManager.getUriFileSize(uri)
+                val modified = docFile.lastModified().takeIf { it > 0L }
+                    ?: storageManager.getUriLastModified(uri).takeIf { it > 0L }
+                    ?: System.currentTimeMillis()
+                val existing = existingById[id]
+
+                if (existing == null) {
+                    val mimeType = docFile.type
+                        ?.takeIf { it.isNotBlank() }
+                        ?: mimeTypeResolver.resolveMimeType(uri, displayName)
+                    documentDao.upsert(
+                        DocumentEntity(
+                            id = id,
+                            fileName = displayName,
+                            filePath = id,
+                            fileSizeBytes = size,
+                            modifiedAtMillis = modified,
+                            lastOpenedAtMillis = null,
+                            mimeType = mimeType
+                        )
+                    )
+                } else if (
+                    existing.fileName != displayName ||
+                    existing.fileSizeBytes != size ||
+                    existing.modifiedAtMillis != modified
+                ) {
+                    documentDao.upsert(
+                        existing.copy(
+                            fileName = displayName,
+                            fileSizeBytes = size,
+                            modifiedAtMillis = modified
+                        )
+                    )
+                }
+            }
+
+            // 2. Automatically clean up entries deleted externally (only SAF/content URIs; preserve legacy rows)
+            var removedAny = false
+            for (existing in existingDocs) {
+                if (existing.id in safById) continue
+                val isLegacyEntry = !existing.id.startsWith("content://")
+                if (isLegacyEntry) continue
+                val uri = resolveDocumentUri(existing.id)
+                val stillExists = uri != null && storageManager.isUriAccessible(uri)
+                if (!stillExists) {
+                    documentDao.deleteById(existing.id)
+                    removedAny = true
+                }
+            }
+            if (removedAny) {
+                tagDao.deleteOrphanedTags()
+            }
+        }
+    }
+
+    private suspend fun migrateLegacyFilesToSafFolder(treeUriString: String?) {
+        val migratedPaths = mutableSetOf<String>()
         val existingDocs = documentDao.getAll().map { it.document }
-        val existingById = existingDocs.associateBy { it.id }
 
-        // 1. Add new files & refresh modified metadata for existing files inside SAF folder
-        for (docFile in safFiles) {
-            val uri = docFile.uri
-            val id = uri.toString()
-            val displayName = docFile.name ?: storageManager.getUriDisplayName(uri) ?: continue
-            val size = docFile.length().takeIf { it > 0L } ?: storageManager.getUriFileSize(uri)
-            val modified = docFile.lastModified().takeIf { it > 0L }
-                ?: storageManager.getUriLastModified(uri).takeIf { it > 0L }
-                ?: System.currentTimeMillis()
-            val existing = existingById[id]
-
-            if (existing == null) {
-                val mimeType = docFile.type
-                    ?.takeIf { it.isNotBlank() }
-                    ?: mimeTypeResolver.resolveMimeType(uri, displayName)
+        // A. Migrate legacy non-content:// rows tracked in Room (preserving tags & lastOpened)
+        for (legacy in existingDocs) {
+            if (legacy.id.startsWith("content://")) continue
+            val legacyFile = storageManager.resolveLegacyFile(legacy.filePath)
+                ?: storageManager.resolveLegacyFile(legacy.id)
+                ?: continue
+            if (!legacyFile.exists()) continue
+            runCatching {
+                val bytes = legacyFile.readBytes()
+                if (bytes.isEmpty()) return@runCatching
+                val saved = storageManager.writeBytesToSafFolder(
+                    treeUriString = treeUriString,
+                    bytes = bytes,
+                    desiredName = legacy.fileName.ifBlank { legacyFile.name },
+                    mimeType = legacy.mimeType.ifBlank { mimeTypeResolver.resolveMimeType(legacyFile) }
+                )
+                val newId = saved.uri.toString()
                 documentDao.upsert(
                     DocumentEntity(
-                        id = id,
-                        fileName = displayName,
-                        filePath = id,
-                        fileSizeBytes = size,
-                        modifiedAtMillis = modified,
-                        lastOpenedAtMillis = null,
-                        mimeType = mimeType
+                        id = newId,
+                        fileName = saved.displayName,
+                        filePath = newId,
+                        fileSizeBytes = saved.sizeBytes,
+                        modifiedAtMillis = saved.lastModifiedMillis,
+                        lastOpenedAtMillis = legacy.lastOpenedAtMillis,
+                        mimeType = saved.mimeType
                     )
                 )
-            } else if (
-                existing.fileName != displayName ||
-                existing.fileSizeBytes != size ||
-                existing.modifiedAtMillis != modified
-            ) {
-                documentDao.upsert(
-                    existing.copy(
-                        fileName = displayName,
-                        fileSizeBytes = size,
-                        modifiedAtMillis = modified
-                    )
-                )
+                if (newId != legacy.id) {
+                    runCatching { documentTagDao.updateDocumentId(legacy.id, newId) }
+                    documentDao.deleteById(legacy.id)
+                }
+                legacyFile.delete()
+                migratedPaths.add(legacyFile.absolutePath)
             }
         }
 
-        // 2. Automatically clean up entries deleted externally (only SAF/content URIs; preserve legacy rows)
-        var removedAny = false
-        for (existing in existingDocs) {
-            if (existing.id in safById) continue
-            val isLegacyEntry = !existing.id.startsWith("content://")
-            if (isLegacyEntry) continue
-            val uri = resolveDocumentUri(existing.id)
-            val stillExists = uri != null && storageManager.isUriAccessible(uri)
-            if (!stillExists) {
-                documentDao.deleteById(existing.id)
-                removedAny = true
+        // B. Migrate any orphaned legacy files still sitting inside getExternalFilesDir("documents")
+        for (legacyFile in storageManager.listLegacyFiles()) {
+            if (legacyFile.absolutePath in migratedPaths || !legacyFile.exists()) continue
+            runCatching {
+                val bytes = legacyFile.readBytes()
+                if (bytes.isEmpty()) return@runCatching
+                val mimeType = mimeTypeResolver.resolveMimeType(legacyFile)
+                val saved = storageManager.writeBytesToSafFolder(
+                    treeUriString = treeUriString,
+                    bytes = bytes,
+                    desiredName = legacyFile.name,
+                    mimeType = mimeType
+                )
+                val newId = saved.uri.toString()
+                documentDao.upsert(
+                    DocumentEntity(
+                        id = newId,
+                        fileName = saved.displayName,
+                        filePath = newId,
+                        fileSizeBytes = saved.sizeBytes,
+                        modifiedAtMillis = saved.lastModifiedMillis,
+                        lastOpenedAtMillis = null,
+                        mimeType = saved.mimeType
+                    )
+                )
+                legacyFile.delete()
             }
-        }
-        if (removedAny) {
-            tagDao.deleteOrphanedTags()
         }
     }
 

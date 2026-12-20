@@ -45,10 +45,10 @@ class FloatingNavBarUiTest {
 
         // Expand FAB menu
         composeRule.onNodeWithContentDescription("Add").performClick()
-        composeRule.onNodeWithText("Import File").assertIsDisplayed()
+        composeRule.onNodeWithText("Import").assertIsDisplayed()
         composeRule.onNodeWithText("Scan").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Import File").performClick()
+        composeRule.onNodeWithText("Import").performClick()
         assertTrue(importedClicked)
 
         // Expand again and click Scan

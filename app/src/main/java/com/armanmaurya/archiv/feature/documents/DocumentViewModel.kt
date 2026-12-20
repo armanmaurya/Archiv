@@ -68,7 +68,6 @@ class DocumentViewModel(
     fun setStorageFolderUri(uri: String) {
         viewModelScope.launch {
             settingsRepository.setStorageFolderUri(uri)
-            runCatching { documentRepository.syncStorageFolder() }
         }
     }
 
