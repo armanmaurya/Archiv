@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,13 +28,17 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +76,7 @@ import com.armanmaurya.archiv.core.thumbnail.DocumentThumbnailRequest
 import com.armanmaurya.archiv.core.thumbnail.ThumbnailMemoryKeys
 import com.armanmaurya.archiv.core.thumbnail.rememberCachedThumbnailPainter
 import com.armanmaurya.archiv.domain.model.Document
+import com.armanmaurya.archiv.feature.viewer.core.imageHero
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -114,17 +120,70 @@ fun DocumentItem(
         return
     }
 
-    ElevatedCard(
+    if (document.format == DocumentFormat.AUDIO) {
+        AudioListItem(
+            document = document,
+            actionEnabled = actionEnabled,
+            onOpen = onOpen,
+            onOpenWith = onOpenWith,
+            onShare = onShare,
+            onExport = onExport,
+            onDelete = onDelete,
+            onEditTags = onEditTags,
+            onRename = onRename,
+            onTagClick = onTagClick,
+            selectedTags = selectedTags,
+            modifier = modifier
+        )
+        return
+    }
+
+    if (document.format == DocumentFormat.ARCHIVE ||
+        document.format == DocumentFormat.TEXT ||
+        document.format == DocumentFormat.OTHER
+    ) {
+        FileManagerListItem(
+            document = document,
+            actionEnabled = actionEnabled,
+            onOpen = onOpen,
+            onOpenWith = onOpenWith,
+            onShare = onShare,
+            onExport = onExport,
+            onDelete = onDelete,
+            onEditTags = onEditTags,
+            onRename = onRename,
+            onTagClick = onTagClick,
+            selectedTags = selectedTags,
+            modifier = modifier
+        )
+        return
+    }
+
+    val cardShape = RoundedCornerShape(12.dp)
+    val isImage = document.format == DocumentFormat.IMAGE
+    val clickModifier = if (isImage) {
+        Modifier.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            enabled = actionEnabled,
+            onClick = onOpen,
+            onLongClick = onOpenWith
+        )
+    } else {
+        Modifier.combinedClickable(
+            enabled = actionEnabled,
+            onClick = onOpen,
+            onLongClick = onOpenWith
+        )
+    }
+    Card(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = spring(dampingRatio = 0.8f))
-            .combinedClickable(
-                enabled = actionEnabled,
-                onClick = onOpen,
-                onLongClick = onOpenWith
-            ),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
+            .clip(cardShape)
+            .then(clickModifier),
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
@@ -136,11 +195,21 @@ fun DocumentItem(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
+                val thumbnailHeroModifier = if (isImage) {
+                    Modifier.imageHero(
+                        key = "image-hero-${document.filePath}",
+                        restCorner = 12.dp,
+                        otherEndCorner = 0.dp
+                    )
+                } else {
+                    Modifier
+                }
                 DocumentThumbnail(
                     document = document,
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(1f / 1.414f) // A4 aspect ratio (1 : √2)
+                        .then(thumbnailHeroModifier)
                 )
 
                 Column(
@@ -154,8 +223,14 @@ fun DocumentItem(
                             fontWeight = FontWeight.Bold
                         )
                     )
+                    val extLabel = remember(document.fileName, document.format) {
+                        extractExtension(document.fileName)
+                            .uppercase()
+                            .take(8)
+                            .ifBlank { document.format.displayLabel.uppercase() }
+                    }
                     Text(
-                        text = "${formatFileSize(document.fileSizeBytes)} • ${formatTimestamp(document.modifiedAtMillis)}",
+                        text = "$extLabel • ${formatFileSize(document.fileSizeBytes)} • ${formatTimestamp(document.modifiedAtMillis)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -188,21 +263,6 @@ fun DocumentItem(
                             )
                         }
                         FilledTonalIconButton(
-                            onClick = onExport,
-                            enabled = actionEnabled,
-                            modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                        ) {
-                            Icon(
-                                Icons.Filled.GetApp,
-                                contentDescription = "Export",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        FilledTonalIconButton(
                             onClick = onEditTags,
                             enabled = actionEnabled,
                             modifier = Modifier.size(34.dp),
@@ -219,6 +279,7 @@ fun DocumentItem(
                         }
                         DocumentOverflowMenu(
                             onOpenWith = onOpenWith,
+                            onExport = onExport,
                             onRename = onRename,
                             onDelete = onDelete,
                             enabled = actionEnabled
@@ -226,6 +287,245 @@ fun DocumentItem(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AudioListItem(
+    document: Document,
+    actionEnabled: Boolean,
+    onOpen: () -> Unit,
+    onOpenWith: () -> Unit,
+    onShare: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+    onEditTags: () -> Unit,
+    onRename: () -> Unit,
+    onTagClick: (String) -> Unit,
+    selectedTags: List<String>,
+    modifier: Modifier = Modifier
+) {
+    val extLabel = remember(document.fileName, document.format) {
+        extractExtension(document.fileName)
+            .uppercase()
+            .take(8)
+            .ifBlank { document.format.displayLabel.uppercase() }
+    }
+    val model = remember(document.id, document.filePath, document.modifiedAtMillis, document.format) {
+        DocumentThumbnailRequest(
+            id = document.id,
+            filePath = document.filePath,
+            fileName = document.fileName,
+            modifiedAtMillis = document.modifiedAtMillis,
+            format = document.format,
+            targetWidthPx = 144,
+            targetHeightPx = 144
+        )
+    }
+    val painter = rememberAsyncImagePainter(model = model)
+    val state by painter.state.collectAsState()
+
+    val cardShape = RoundedCornerShape(12.dp)
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.8f))
+            .clip(cardShape)
+            .combinedClickable(
+                enabled = actionEnabled,
+                onClick = onOpen,
+                onLongClick = onOpenWith
+            ),
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (state is AsyncImagePainter.State.Success) {
+                    Image(
+                        painter = painter,
+                        contentDescription = "Audio artwork",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.AudioFile,
+                        contentDescription = extLabel,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = formatDisplayName(document.fileName),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$extLabel • ${formatFileSize(document.fileSizeBytes)} • ${formatTimestamp(document.modifiedAtMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TagRow(
+                    tags = document.tags,
+                    maxVisible = 2,
+                    onTagClick = onTagClick,
+                    selectedTags = selectedTags,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            DocumentOverflowMenu(
+                onOpenWith = onOpenWith,
+                onShare = onShare,
+                onExport = onExport,
+                onEditTags = onEditTags,
+                onRename = onRename,
+                onDelete = onDelete,
+                enabled = actionEnabled
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileManagerListItem(
+    document: Document,
+    actionEnabled: Boolean,
+    onOpen: () -> Unit,
+    onOpenWith: () -> Unit,
+    onShare: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+    onEditTags: () -> Unit,
+    onRename: () -> Unit,
+    onTagClick: (String) -> Unit,
+    selectedTags: List<String>,
+    modifier: Modifier = Modifier
+) {
+    val ext = remember(document.fileName) { extractExtension(document.fileName) }
+    val extLower = ext.lowercase()
+    val extLabel = remember(ext, document.format) {
+        ext.uppercase().take(8).ifBlank { document.format.displayLabel.uppercase() }
+    }
+    val (icon, iconBg, iconTint) = when (document.format) {
+        DocumentFormat.ARCHIVE -> Triple(
+            Icons.Outlined.FolderZip,
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        DocumentFormat.TEXT -> Triple(
+            if (extLower == "csv" || extLower == "tsv") Icons.Outlined.TableChart else Icons.Outlined.Description,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer
+        )
+        else -> Triple(
+            Icons.AutoMirrored.Outlined.InsertDriveFile,
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    val cardShape = RoundedCornerShape(12.dp)
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.8f))
+            .clip(cardShape)
+            .combinedClickable(
+                enabled = actionEnabled,
+                onClick = onOpen,
+                onLongClick = onOpenWith
+            ),
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = extLabel,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = formatDisplayName(document.fileName),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$extLabel • ${formatFileSize(document.fileSizeBytes)} • ${formatTimestamp(document.modifiedAtMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TagRow(
+                    tags = document.tags,
+                    maxVisible = 2,
+                    onTagClick = onTagClick,
+                    selectedTags = selectedTags,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            DocumentOverflowMenu(
+                onOpenWith = onOpenWith,
+                onShare = onShare,
+                onExport = onExport,
+                onEditTags = onEditTags,
+                onRename = onRename,
+                onDelete = onDelete,
+                enabled = actionEnabled
+            )
         }
     }
 }
@@ -314,6 +614,13 @@ internal fun DocumentOverflowMenu(
         ) {
             DropdownMenuItem(
                 text = { Text("Open with") },
+                leadingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
                 onClick = {
                     menuExpanded = false
                     onOpenWith()
@@ -369,13 +676,33 @@ internal fun DocumentOverflowMenu(
             }
             DropdownMenuItem(
                 text = { Text("Rename") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
                 onClick = {
                     menuExpanded = false
                     onRename()
                 }
             )
             DropdownMenuItem(
-                text = { Text("Delete") },
+                text = {
+                    Text(
+                        text = "Delete",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
                 onClick = {
                     menuExpanded = false
                     onDelete()

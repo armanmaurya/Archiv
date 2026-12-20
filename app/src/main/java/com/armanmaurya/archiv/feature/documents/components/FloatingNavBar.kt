@@ -43,12 +43,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -137,7 +137,7 @@ enum class NavDestination(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    DOCUMENTS("Library", Icons.Filled.Description, Icons.Outlined.Description),
+    DOCUMENTS("Vault", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
     RECENTS("Recent", Icons.Filled.History, Icons.Outlined.History),
     SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 }

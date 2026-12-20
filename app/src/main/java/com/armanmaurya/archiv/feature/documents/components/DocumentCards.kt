@@ -107,7 +107,7 @@ private fun PdfGridCard(
     actions: DocumentCardActions,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -180,7 +180,7 @@ private fun ImageGridCard(
         otherEndCorner = 0.dp
     )
 
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -218,9 +218,9 @@ private fun ImageGridCard(
             ) {
                 Text(
                     text = formatDisplayName(document.fileName),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 )
                 TagRow(
                     tags = document.tags,
@@ -248,7 +248,7 @@ private fun AudioGridCard(
     actions: DocumentCardActions,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -312,17 +312,17 @@ private fun ArchiveGridCard(
             modifier = Modifier
                 .fillMaxWidth(0.76f)
                 .height(6.dp)
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.89f)
                 .height(7.dp)
-                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer)
         )
-        val cardShape = RoundedCornerShape(20.dp)
+        val cardShape = RoundedCornerShape(12.dp)
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,7 +388,7 @@ private fun TextGridCard(
         snippet = readFileSnippetPreview(document.filePath)
     }
 
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -477,7 +477,7 @@ private fun OtherGridCard(
     actions: DocumentCardActions,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()

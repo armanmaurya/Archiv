@@ -4,10 +4,13 @@ import app.cash.turbine.test
 import com.armanmaurya.archiv.MainDispatcherRule
 import com.armanmaurya.archiv.domain.model.RecentEntry
 import com.armanmaurya.archiv.domain.repository.HistoryRepository
+import com.armanmaurya.archiv.domain.repository.SettingsRepository
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -44,7 +47,13 @@ class RecentsViewModelTest {
             every { observeRecentHistory() } returns flowOf(listOf(external, internal))
         }
 
-        val viewModel = RecentsViewModel(repo)
+        val gridViewFlow = MutableStateFlow(true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { recentsGridView } returns gridViewFlow
+            coEvery { setRecentsGridView(any()) } answers { gridViewFlow.value = firstArg() }
+        }
+
+        val viewModel = RecentsViewModel(repo, settingsRepo)
 
         viewModel.recentEntries.test {
             val mapped = expectMostRecentItem()
@@ -60,6 +69,7 @@ class RecentsViewModelTest {
         viewModel.removeFromHistory("doc1.pdf")
         viewModel.clearHistory()
 
+        coVerify { settingsRepo.setRecentsGridView(false) }
         coVerify { repo.removeFromHistory("doc1.pdf") }
         coVerify { repo.clearHistory() }
     }

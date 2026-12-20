@@ -13,7 +13,7 @@ kotlinxSerializationJson = "1.9.0"
 kotlinxCoroutinesTest = "1.10.1"
 koin = "4.1.1"
 coil = "3.3.0"
-commonmark = "0.33.0"
+multiplatformMarkdownRenderer = "0.38.1"
 commonsCompress = "1.28.0"
 zip4j = "2.12.0"
 xz = "1.13"
@@ -65,6 +65,7 @@ androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycl
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "cameraX" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-animation-graphics = { group = "androidx.compose.animation", name = "animation-graphics" }
 androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
@@ -85,8 +86,7 @@ koin-test = { module = "io.insert-koin:koin-test" }
 koin-test-junit4 = { module = "io.insert-koin:koin-test-junit4" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
-commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
-commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
+multiplatform-markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "multiplatformMarkdownRenderer" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 xz = { module = "org.tukaani:xz", version.ref = "xz" }

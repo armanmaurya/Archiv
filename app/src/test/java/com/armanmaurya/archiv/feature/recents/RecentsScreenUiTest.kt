@@ -11,9 +11,12 @@ import com.armanmaurya.archiv.KoinUiTestRule
 import com.armanmaurya.archiv.core.theme.PDFScannerTheme
 import com.armanmaurya.archiv.domain.model.RecentEntry
 import com.armanmaurya.archiv.domain.repository.HistoryRepository
+import com.armanmaurya.archiv.domain.repository.SettingsRepository
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,7 +40,10 @@ class RecentsScreenUiTest {
         val repo = mockk<HistoryRepository>(relaxed = true) {
             every { observeRecentHistory() } returns flowOf(emptyList())
         }
-        val viewModel = RecentsViewModel(repo)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { recentsGridView } returns flowOf(true)
+        }
+        val viewModel = RecentsViewModel(repo, settingsRepo)
 
         composeRule.setContent {
             PDFScannerTheme(dynamicColor = false) {
@@ -76,7 +82,12 @@ class RecentsScreenUiTest {
         val repo = mockk<HistoryRepository>(relaxed = true) {
             every { observeRecentHistory() } returns flowOf(entries)
         }
-        val viewModel = RecentsViewModel(repo)
+        val gridViewFlow = MutableStateFlow(true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { recentsGridView } returns gridViewFlow
+            coEvery { setRecentsGridView(any()) } answers { gridViewFlow.value = firstArg() }
+        }
+        val viewModel = RecentsViewModel(repo, settingsRepo)
         var openedDoc: String? = null
         var openedExt: Uri? = null
 

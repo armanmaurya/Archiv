@@ -4,15 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.armanmaurya.archiv.domain.model.RecentEntry
 import com.armanmaurya.archiv.domain.repository.HistoryRepository
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.armanmaurya.archiv.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class RecentsViewModel(
-    private val historyRepository: HistoryRepository
+    private val historyRepository: HistoryRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     val recentEntries: StateFlow<List<RecentEntry>> = historyRepository
@@ -23,11 +23,18 @@ class RecentsViewModel(
             initialValue = emptyList()
         )
 
-    private val _isCompactView = MutableStateFlow(true)
-    val isCompactView: StateFlow<Boolean> = _isCompactView.asStateFlow()
+    val isCompactView: StateFlow<Boolean> = settingsRepository.recentsGridView
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = true
+        )
 
     fun toggleViewMode() {
-        _isCompactView.value = !_isCompactView.value
+        val next = !isCompactView.value
+        viewModelScope.launch {
+            settingsRepository.setRecentsGridView(next)
+        }
     }
 
     fun removeFromHistory(uri: String) {

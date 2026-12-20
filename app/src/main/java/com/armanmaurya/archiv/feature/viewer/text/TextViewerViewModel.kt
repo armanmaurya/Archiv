@@ -89,10 +89,6 @@ class TextViewerViewModel(
         }
     }
 
-    fun toggleMonospace() {
-        isMonospace = !isMonospace
-    }
-
     fun openSearch() {
         isSearchActive = true
     }
@@ -171,6 +167,6 @@ class TextViewerViewModel(
 
     companion object {
         private const val MAX_PREVIEW_BYTES = 1_500_000
-        private val MONOSPACE_EXTENSIONS = setOf("json", "xml", "csv", "log")
+        private val MONOSPACE_EXTENSIONS = setOf("json", "xml", "csv", "tsv", "log")
     }
 }

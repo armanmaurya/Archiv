@@ -19,7 +19,9 @@ class DataStoreSettingsRepository(
     override val dynamicTheme: Flow<Boolean> = dataStore.getOrDefault(DYNAMIC_THEME, true)
     override val appLanguage: Flow<String> = dataStore.getOrDefault(APP_LANGUAGE, "System")
     override val documentListGridView: Flow<Boolean> = dataStore.getOrDefault(DOCUMENT_LIST_GRID_VIEW, true)
+    override val recentsGridView: Flow<Boolean> = dataStore.getOrDefault(RECENTS_GRID_VIEW, true)
     override val documentSort: Flow<String> = dataStore.getOrDefault(DOCUMENT_SORT, "NAME_ASC")
+    override val documentSortAscending: Flow<Boolean> = dataStore.getOrDefault(DOCUMENT_SORT_ASCENDING, true)
     override val importConflictStrategy: Flow<String> = dataStore.getOrDefault(IMPORT_CONFLICT_STRATEGY, "RENAME")
     override val storageFolderUri: Flow<String?> = dataStore.data.map { prefs -> prefs[STORAGE_FOLDER_URI] }
     override val disableUpdateCheck: Flow<Boolean> = dataStore.getOrDefault(DISABLE_UPDATE_CHECK, false)
@@ -31,7 +33,11 @@ class DataStoreSettingsRepository(
     override suspend fun setAppLanguage(language: String) = dataStore.setOrUpdate(APP_LANGUAGE, language)
     override suspend fun setDocumentListGridView(enabled: Boolean) =
         dataStore.setOrUpdate(DOCUMENT_LIST_GRID_VIEW, enabled)
+    override suspend fun setRecentsGridView(enabled: Boolean) =
+        dataStore.setOrUpdate(RECENTS_GRID_VIEW, enabled)
     override suspend fun setDocumentSort(sort: String) = dataStore.setOrUpdate(DOCUMENT_SORT, sort)
+    override suspend fun setDocumentSortAscending(ascending: Boolean) =
+        dataStore.setOrUpdate(DOCUMENT_SORT_ASCENDING, ascending)
     override suspend fun setImportConflictStrategy(strategy: String) =
         dataStore.setOrUpdate(IMPORT_CONFLICT_STRATEGY, strategy)
 
@@ -57,7 +63,9 @@ class DataStoreSettingsRepository(
         val DYNAMIC_THEME = booleanPreferencesKey("dynamic_theme")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val DOCUMENT_LIST_GRID_VIEW = booleanPreferencesKey("document_list_grid_view")
+        val RECENTS_GRID_VIEW = booleanPreferencesKey("recents_grid_view")
         val DOCUMENT_SORT = stringPreferencesKey("document_sort")
+        val DOCUMENT_SORT_ASCENDING = booleanPreferencesKey("document_sort_ascending")
         val IMPORT_CONFLICT_STRATEGY = stringPreferencesKey("import_conflict_strategy")
         val STORAGE_FOLDER_URI = stringPreferencesKey("storage_folder_uri")
         val DISABLE_UPDATE_CHECK = booleanPreferencesKey("disable_update_check")

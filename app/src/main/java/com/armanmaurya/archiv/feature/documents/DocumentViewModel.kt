@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -98,6 +99,20 @@ class DocumentViewModel(
             initialValue = DocumentSort.RECENT
         )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val sortAscendingState: StateFlow<Boolean> = combine(
+        sortOptionState,
+        settingsRepository.documentSortAscending
+            .map<Boolean, Boolean?> { it }
+            .catch { emit(null) }
+    ) { sort, persisted ->
+        persisted ?: (sort == DocumentSort.NAME_ASC)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false
+    )
+
     private val selectedTags = MutableStateFlow<List<String>>(emptyList())
     val selectedTagsState: StateFlow<List<String>> = selectedTags.asStateFlow()
 
@@ -112,7 +127,16 @@ class DocumentViewModel(
     val documents = searchQuery
         .combine(sortOptionState) { query, sort -> query to sort }
         .combine(selectedTags) { (query, sort), tags -> Triple(query, sort, tags) }
-        .flatMapLatest { (query, sort, tags) -> documentRepository.observeDocuments(query, sort, tags) }
+        .flatMapLatest { (query, sort, tags) ->
+            documentRepository.observeDocuments(query, sort, tags)
+                .combine(sortAscendingState) { list, ascending ->
+                    val shouldReverse = when (sort) {
+                        DocumentSort.NAME_ASC -> !ascending
+                        DocumentSort.RECENT, DocumentSort.SIZE_DESC -> ascending
+                    }
+                    if (shouldReverse) list.asReversed() else list
+                }
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -302,6 +326,13 @@ class DocumentViewModel(
     fun setSortOption(sort: DocumentSort) {
         viewModelScope.launch {
             settingsRepository.setDocumentSort(sort.name)
+            settingsRepository.setDocumentSortAscending(sort == DocumentSort.NAME_ASC)
+        }
+    }
+
+    fun toggleSortDirection() {
+        viewModelScope.launch {
+            settingsRepository.setDocumentSortAscending(!sortAscendingState.value)
         }
     }
 
